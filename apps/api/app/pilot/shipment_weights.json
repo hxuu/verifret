@@ -1,0 +1,44 @@
+{
+  "id": "weights",
+  "version": "1.0.0",
+  "classification": "synthetic",
+  "review": {
+    "reviewer": "Verifret pilot specification (GitHub issue #1)",
+    "confirmed_on": "2026-12-04"
+  },
+  "checks": [
+    {
+      "key": "gross_weight",
+      "title": "Gross shipment weight",
+      "check": {
+        "op": "weight_matches_sum",
+        "total": {"side": "exporter", "field": "gross_weight"},
+        "parts": [{"side": "importer", "field": "gross_weight"}],
+        "tolerance_bps": 50
+      }
+    },
+    {
+      "key": "net_weight",
+      "title": "Net shipment weight",
+      "check": {
+        "op": "weight_matches_sum",
+        "total": {"side": "exporter", "field": "net_weight"},
+        "parts": [{"side": "importer", "field": "net_weight"}],
+        "tolerance_bps": 50
+      }
+    },
+    {
+      "key": "gross_matches_net_packaging",
+      "title": "Gross weight versus net plus packaging",
+      "check": {
+        "op": "weight_matches_sum",
+        "total": {"side": "exporter", "field": "gross_weight"},
+        "parts": [
+          {"side": "importer", "field": "net_weight"},
+          {"side": "importer", "field": "packaging_weight"}
+        ],
+        "tolerance_bps": 50
+      }
+    }
+  ]
+}

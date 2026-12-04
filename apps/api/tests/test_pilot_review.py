@@ -255,3 +255,116 @@ def test_competing_values_remain_visible_until_explicitly_excluded(reviewer):
     })
     assert response.status_code == 200
     assert run_findings(client, operation)["gross_matches_net_packaging"]["status"] == "pass"
+
+
+def test_private_run_uses_the_reviewed_plan_and_pins_its_version(reviewer, tmp_path, monkeypatch):
+    from app.config import settings
+
+    client, operation = reviewer
+    pack = tmp_path / "reviewed.json"
+    pack.write_text(json.dumps({
+        "id": "reviewed-fixture", "version": "2.0.0", "classification": "synthetic",
+        "review": {"reviewer": "Synthetic pilot maintainer", "confirmed_on": "2026-12-01"},
+        "checks": [{
+            "key": "reviewed-weight", "title": "Reviewed one-to-many weight",
+            "check": {
+                "op": "weight_matches_sum", "tolerance_bps": 10,
+                "total": {"side": "exporter", "field": "gross_weight"},
+                "parts": [
+                    {"side": "importer", "field": "net_weight"},
+                    {"side": "importer", "field": "packaging_weight"},
+                ],
+            },
+        }],
+    }))
+    monkeypatch.setattr(settings, "reviewed_rule_pack_path", pack, raising=False)
+    exporter = upload(client, operation, workbook("1005"), "exporter", "invoice.xlsx")
+    importer = upload(client, operation, workbook("900", "100"), "importer", "receiving.xlsx")
+    field(client, operation, exporter, "gross_weight", "A1", "1005")
+    field(client, operation, importer, "net_weight", "A1", "900")
+    field(client, operation, importer, "packaging_weight", "A2", "100")
+
+    finding = run_findings(client, operation)["pack:reviewed-fixture:reviewed-weight"]
+    assert finding["status"] == "fail"
+    assert finding["rule_version"] == "2.0.0-synthetic"
+    assert finding["message"] == "The weights differ by more than 0.1%."
+    assert len(finding["evidence"]) == 3
+
+
+@pytest.mark.parametrize("documented_review", [False, True])
+def test_private_run_rejects_an_operational_pack_before_processing(reviewer, tmp_path, monkeypatch, documented_review):
+    from app.config import settings
+
+    client, operation = reviewer
+    pack = tmp_path / "operational.json"
+    review = {"reviewer": "Synthetic pilot maintainer", "confirmed_on": "2026-12-01"}
+    if documented_review:
+        review.update(professional_role="Trade reviewer", official_source="https://official.example/rules")
+    pack.write_text(json.dumps({
+        "id": "operational-example", "version": "1.0.0", "classification": "operational",
+        "review": review,
+        "checks": [{
+            "key": "mark", "title": "Mark",
+            "check": {"op": "mark_present", "mark": {"side": "exporter", "field": "stamp_present"}},
+        }],
+    }))
+    monkeypatch.setattr(settings, "reviewed_rule_pack_path", pack, raising=False)
+    response = client.post(f"{operation}/runs")
+    assert response.status_code == 503
+    assert response.json()["detail"] == "The reviewed rule pack is unavailable."
+    assert client.get(f"{operation}/runs").json() == []
+
+
+def test_private_equations_report_circular_incompatible_and_unresolved_inputs(reviewer):
+    client, operation = reviewer
+    document = upload(client, operation, workbook(
+        "10", "2", "1", "A = B + mass", "B = A + mass", "A = mass + money",
+        "A = mass + unresolved", "A = part - mass", "A = mass + ambiguous",
+        "A = external formula + mass", "='[https://example.invalid/foreign.xlsx]Totals'!A1",
+    ), "exporter", "reviewed-equations.xlsx")
+    field(client, operation, document, "gross_weight", "A1", "10")
+    field(client, operation, document, "component_weight", "A2", "2", scope="mass")
+    field(client, operation, document, "component_amount", "A3", "1", unit="EUR", scope="money")
+    field(client, operation, document, "component_weight", "A3", "1", scope="ambiguous", status="ambiguous")
+    external_formula = field(client, operation, document, "component_weight", "A11", "8", scope="external")
+    assert external_formula["status"] == "unavailable"
+    declared = target(document, "gross_weight")
+    mass = target(document, "component_weight", "mass")
+
+    def eq_ref(key):
+        return {"kind": "equation", "series_id": document["series_id"], "key": key}
+
+    def bind(key, row, text, operands):
+        return equation(client, operation, document, key, {"format": "xlsx", "sheet": "Totals", "cell": row},
+                        text, operands, declared)
+
+    bind("cycle-a", "A4", "A = B + mass", [eq_ref("cycle-b"), mass])
+    bind("cycle-b", "A5", "B = A + mass", [eq_ref("cycle-a"), mass])
+    bind("incompatible", "A6", "A = mass + money", [mass, target(document, "component_amount", "money")])
+    bind("missing", "A7", "A = mass + unresolved", [mass, target(document, "component_weight", "unresolved")])
+    bind("ambiguous", "A9", "A = mass + ambiguous", [mass, target(document, "component_weight", "ambiguous")])
+    bind("external", "A10", "A = external formula + mass", [target(document, "component_weight", "external"), mass])
+    invalid = client.post(f"{operation}/documents/{document['id']}/equations", json={
+        "key": "negative", "source": {"format": "xlsx", "sheet": "Totals", "cell": "A8"},
+        "expression": "A = part - mass", "operation": "difference", "status": "confirmed",
+        "inputs": [mass, declared], "declared": declared,
+    })
+    assert invalid.status_code == 201
+
+    findings = {
+        key.rsplit(":", 1)[1]: finding for key, finding in run_findings(client, operation).items()
+        if key.startswith("equation:")
+    }
+    for key in ("cycle-a", "cycle-b"):
+        assert findings[key]["status"] == "fail"
+        assert "circular" in findings[key]["message"]
+    for key, reason in {
+        "incompatible": "incompatible",
+        "missing": "unresolved",
+        "ambiguous": "ambiguous",
+        "external": "unavailable",
+    }.items():
+        assert findings[key]["status"] == "needs_input"
+        assert reason in str([findings[key]["message"], *findings[key]["missing"]])
+    assert findings["negative"]["status"] == "fail"
+    assert "outside the supported range" in findings["negative"]["message"]

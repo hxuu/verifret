@@ -33,7 +33,11 @@ With PostgreSQL instead of SQLite: `docker compose up -d` at the root, then `cp 
 
 The local reconciliation slice pairs exporter and importer observations even when their file formats, names, and languages differ. Run these commands from `apps/api` in your private environment with synthetic documents. Install the optional tools with `pip install -r requirements-reconciliation.txt`.
 
-Register `python -m app.rule_authoring` as a **stdio MCP** server for rule authoring. `search_tools` returns the public schema. `execute` validates the program and tests it against a fixed synthetic fixture. Keep MCP prompts and inputs generic. Run private inspection and evaluation separately from the MCP client:
+Register `python -m app.rule_authoring` from `apps/api` as a **stdio MCP** server on a Linux host with Bubblewrap and Python user namespaces. Use a dedicated Python environment with `requirements-reconciliation.txt` installed. The launcher clears the worker environment, disables network access, and mounts the public rule code and its Python runtime. `search_tools` returns the public schema. `execute` validates the program and tests it against a fixed synthetic fixture. Use generic rule inputs with this interface.
+
+The application normally uses the [reviewed synthetic shipment weights pack](apps/api/app/pilot/shipment_weights.json). A maintainer can test the generic `checks` plan through MCP, copy the reviewed checks into a fresh version of the pack format, and configure `IC_REVIEWED_RULE_PACK_PATH` on the private API host. Runs retain the pack digest, version, and exact rule program with their results. Keep the private environment and its configured pack separate from the MCP worker. A future operational pack requires a named professional’s confirmation and an official source. The pilot accepts synthetic packs.
+
+Run private local inspection and evaluation separately from the MCP client:
 
 ```bash
 python -m app.reconcile_local inspect sources.json
