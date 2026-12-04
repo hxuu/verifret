@@ -1,11 +1,12 @@
 "use client"
 
-import { useEffect, useState, type FormEvent } from "react"
+import { useEffect, useRef, useState, type FormEvent, type PointerEvent } from "react"
 import { api, apiBlob, type IntakeDocument, type Operation } from "./client"
+import { DocumentObservations } from "./observations"
+import { pageSource, reviewClasses, type Box, type Snapshot, type Source } from "./review-client"
+import { VerificationResults } from "./review-results"
 
-export const panelClass = "grid gap-3 rounded-xl border border-border bg-card p-4 sm:p-6"
-export const inputClass = "min-w-0 rounded-lg border border-border bg-background px-3 py-2"
-export const buttonClass = "justify-self-start rounded-lg bg-ic-violet px-4 py-2 font-semibold text-white disabled:opacity-60"
+export const { panel: panelClass, input: inputClass, button: buttonClass } = reviewClasses
 
 export const documentTypes = {
   domiciliation: "Domiciliation",
@@ -24,7 +25,12 @@ export function OperationDocuments({ token, operation }: { token: string; operat
   const [selected, setSelected] = useState("")
   const [error, setError] = useState("")
   const [replacement, setReplacement] = useState<IntakeDocument | null>(null)
-  const path = `/operations/${operation.id}/documents`
+  const operationPath = `/operations/${operation.id}`
+  const path = `${operationPath}/documents`
+  const [source, setSource] = useState<Source | null>(null)
+  const [snapshot, setSnapshot] = useState<Snapshot>()
+  const [inputChange, setInputChange] = useState(0)
+  const preview = useRef<HTMLElement>(null)
 
   useEffect(() => {
     const controller = new AbortController()
@@ -34,10 +40,35 @@ export function OperationDocuments({ token, operation }: { token: string; operat
     return () => controller.abort()
   }, [path, token])
 
+  useEffect(() => {
+    const controller = new AbortController()
+    void api<Snapshot>(token, `${operationPath}/inputs`, { signal: controller.signal })
+      .then(setSnapshot)
+      .catch((failure: Error) => { if (!controller.signal.aborted) setError(failure.message) })
+    return () => controller.abort()
+  }, [inputChange, operationPath, token])
+
+  function revised() {
+    setInputChange((previous) => previous + 1)
+  }
+
+  function selectDocument(document: IntakeDocument, location?: Source) {
+    setSelected(document.id)
+    setSource(location ?? pageSource(document))
+  }
+
+  function showEvidence(documentId: string, location: Source) {
+    const item = documents.find((entry) => entry.id === documentId)
+    if (!item) return
+    selectDocument(item, location)
+    requestAnimationFrame(() => preview.current?.scrollIntoView({ block: "start" }))
+  }
+
   function uploaded(document: IntakeDocument) {
     setDocuments((current) => [document, ...current])
-    setSelected(document.id)
+    selectDocument(document)
     setReplacement(null)
+    revised()
   }
 
   const document = documents.find((item) => item.id === selected)
@@ -55,7 +86,7 @@ export function OperationDocuments({ token, operation }: { token: string; operat
               <h3 className="font-bold capitalize">{origin} documents</h3>
               {documents.filter((item) => item.origin === origin).map((item) => (
                 <button type="button" key={item.id} aria-pressed={selected === item.id}
-                  onClick={() => setSelected(item.id)}
+                  onClick={() => selectDocument(item)}
                   className="overflow-hidden break-words rounded-lg border border-border px-3 py-2 text-left aria-pressed:border-ic-violet aria-pressed:bg-ic-violet-wash">
                   <span className="block font-semibold">{item.filename}</span>
                   <span className="text-sm text-ic-muted">
@@ -69,15 +100,20 @@ export function OperationDocuments({ token, operation }: { token: string; operat
         </section>
       </div>
       {document && (
-        <section className={panelClass}>
+        <section ref={preview} className={panelClass}>
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="font-bold">Preview · {document.filename} · v{document.version}</h3>
+            <h3 className="break-all font-bold">Preview · {document.filename} · v{document.version}</h3>
             {isCurrent && !replacement && <button type="button" className="underline"
               onClick={() => setReplacement(document)}>Replace document</button>}
           </div>
-          <DocumentPreview key={document.id} token={token} path={path} document={document} />
+          <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+            <DocumentPreview key={document.id} token={token} path={path} document={document} source={source} onSource={setSource} />
+            <DocumentObservations key={document.id} token={token} operationPath={operationPath} document={document}
+              source={source} onSource={setSource} snapshot={snapshot} readOnly={!isCurrent} onSaved={revised} />
+          </div>
         </section>
       )}
+      <VerificationResults token={token} operationPath={operationPath} onEvidence={showEvidence} />
     </section>
   )
 }
@@ -161,10 +197,14 @@ function UploadForm({ token, path, replacement, onUploaded, onCancel }: {
   )
 }
 
-export function DocumentPreview({ token, path, document }: { token: string; path: string; document: IntakeDocument }) {
-  const [page, setPage] = useState(1)
-  const [image, setImage] = useState("")
-  const [error, setError] = useState("")
+export function DocumentPreview({ token, path, document, source, onSource }: {
+  token: string; path: string; document: IntakeDocument
+  source: Source | null; onSource: (source: Source) => void
+}) {
+  const [image, setImage] = useState<{ path: string; url: string }>()
+  const [failure, setFailure] = useState<{ path: string; message: string }>()
+  const pointerStart = useRef<[number, number] | null>(null)
+  const page = source?.format === "pdf" ? source.page : 1
   const pages = document.preview.pdf?.pages
   const previewPath = `${path}/${document.id}/preview?page=${page}`
 
@@ -175,8 +215,10 @@ export function DocumentPreview({ token, path, document }: { token: string; path
     void apiBlob(token, previewPath).then((blob) => {
       if (stopped) return
       url = URL.createObjectURL(blob)
-      setImage(url)
-    }).catch((failure: Error) => { if (!stopped) setError(failure.message) })
+      setImage({ path: previewPath, url })
+    }).catch((error: Error) => {
+      if (!stopped) setFailure({ path: previewPath, message: error.message })
+    })
     return () => {
       stopped = true
       if (url) URL.revokeObjectURL(url)
@@ -184,48 +226,90 @@ export function DocumentPreview({ token, path, document }: { token: string; path
   }, [document.format, previewPath, token])
 
   if (document.preview.xlsx) {
-    return (<div className="grid gap-4">
+    return (<div className="grid max-h-[65vh] gap-4 overflow-auto">
       {document.preview.xlsx.sheets.map((sheet) => (
-        <details key={sheet.name} open={document.preview.xlsx?.sheets.length === 1}>
+        <details key={sheet.name} open={document.preview.xlsx?.sheets.length === 1 ||
+          (source?.format === "xlsx" && source.sheet === sheet.name)}>
           <summary className="cursor-pointer font-semibold">{sheet.name}</summary>
           <table className="mt-2 w-full text-left text-sm">
             <thead><tr><th className="p-2">Cell</th><th className="p-2">Value</th></tr></thead>
-            <tbody>{sheet.cells.map((cell) => (
-              <tr key={cell.cell} className="border-t border-border">
-                <th scope="row" className="p-2 font-mono font-normal">{cell.cell}</th>
+            <tbody>{sheet.cells.map((cell) => {
+              const current = source?.format === "xlsx" && source.sheet === sheet.name && source.cell === cell.cell
+              return <tr key={cell.cell} className={`border-t border-border ${current ? "bg-ic-violet-wash" : ""}`}>
+                <th scope="row" className="p-2 font-mono font-normal">
+                  <button type="button" className="underline" aria-label={`Select ${cell.cell}`} aria-pressed={current}
+                    onClick={() => onSource({ format: "xlsx", sheet: sheet.name, cell: cell.cell })}>{cell.cell}</button>
+                </th>
                 <td className="break-all p-2">{cell.value ?? (cell.state === "formula" ? "Formula value unavailable" : "Unavailable")}</td>
               </tr>
-            ))}</tbody>
+            })}</tbody>
           </table>
         </details>
       ))}
     </div>)
   }
 
-  const source = pages?.find((item) => item.page === page)
+  const pdfPage = pages?.find((item) => item.page === page)
+  const size = pdfPage ?? document.preview.image
+  const box = source?.format === "pdf" || source?.format === "image" ? source.box : null
+  const imageUrl = image?.path === previewPath ? image.url : ""
+  const error = failure?.path === previewPath ? failure.message : ""
+
+  function pointerPosition(event: PointerEvent<HTMLDivElement>): [number, number] {
+    const bounds = event.currentTarget.getBoundingClientRect()
+    const relative = (position: number, limit: number) => Math.max(0, Math.min(1, position / limit))
+    return [
+      Number((relative(event.clientX - bounds.left, bounds.width) * (size?.width ?? 0)).toFixed(2)),
+      Number((relative(event.clientY - bounds.top, bounds.height) * (size?.height ?? 0)).toFixed(2)),
+    ]
+  }
+
+  function finishSelection(event: PointerEvent<HTMLDivElement>) {
+    const start = pointerStart.current
+    pointerStart.current = null
+    if (!start || !size) return
+    const end = pointerPosition(event)
+    const selected: Box = [Math.min(start[0], end[0]), Math.min(start[1], end[1]),
+      Math.min(size.width, Math.max(start[0], end[0])), Math.min(size.height, Math.max(start[1], end[1]))]
+    if (selected[0] >= selected[2] || selected[1] >= selected[3]) return
+    onSource(pdfPage ? { format: "pdf", page, box: selected } : { format: "image", box: selected })
+  }
+
   return (
-    <div className="grid gap-3">
+    <div className="grid content-start gap-3">
       {pages && <label className="flex items-center gap-2">Page
-        <select value={page} className={inputClass} onChange={(event) => {
-          setImage("")
-          setError("")
-          setPage(Number(event.target.value))
+        <select aria-label="Page" value={page} className={inputClass} onChange={(event) => {
+          const nextSource = pageSource(document, Number(event.target.value))
+          if (nextSource) onSource(nextSource)
         }}>
           {pages.map((item) => <option key={item.page} value={item.page}>{item.page}</option>)}
         </select>
       </label>}
       {error && <p role="alert" className="text-ic-red">{error}</p>}
-      {!image && !error && <p role="status">Loading safe preview…</p>}
-      {image && (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img src={image} alt={pages ? `Preview page ${page}` : "Document preview"} className="max-h-[70vh] max-w-full justify-self-start border border-border object-contain" />
-      )}
-      {source?.text && <details>
+      {!imageUrl && !error && <p role="status">Loading safe preview…</p>}
+      {imageUrl && size && <>
+        <p className="text-sm text-ic-muted">Drag on the preview to select a source region.</p>
+        <div className="relative w-fit max-w-full cursor-crosshair touch-none select-none ring-1 ring-border"
+          onPointerDown={(event) => {
+            pointerStart.current = pointerPosition(event)
+            event.currentTarget.setPointerCapture(event.pointerId)
+          }}
+          onPointerUp={finishSelection}
+          onPointerCancel={() => { pointerStart.current = null }}>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={imageUrl} alt={pages ? `Preview page ${page}` : "Document preview"} draggable={false}
+            className="block max-h-[70vh] max-w-full object-contain" />
+          {box && <span aria-hidden="true" className="pointer-events-none absolute border-2 border-ic-violet"
+            style={{ left: `${box[0] / size.width * 100}%`, top: `${box[1] / size.height * 100}%`,
+              width: `${(box[2] - box[0]) / size.width * 100}%`, height: `${(box[3] - box[1]) / size.height * 100}%` }} />}
+        </div>
+      </>}
+      {pdfPage?.text && <details>
         <summary className="cursor-pointer font-semibold">Native page text</summary>
-        <pre className="max-h-80 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-background p-3 text-sm">{source.text}</pre>
-        {source.text_truncated && <p>Text preview shortened. Use the page image for other locations.</p>}
+        <pre className="max-h-80 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-background p-3 text-sm">{pdfPage.text}</pre>
+        {pdfPage.text_truncated && <p>Text preview shortened. Use the page image for other locations.</p>}
       </details>}
-      {source && !source.text && <p className="text-sm text-ic-muted">No native text on this page. Use the page image for visual review.</p>}
+      {pdfPage && !pdfPage.text && <p className="text-sm text-ic-muted">No native text on this page. Use the page image for visual review.</p>}
     </div>
   )
 }

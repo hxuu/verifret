@@ -121,6 +121,12 @@ class Finding(StrictShape):
     missing: tuple[FieldRef, ...] = ()
 
 
+def compare_amounts(declared: Decimal, expected: Decimal, tolerance_bps: int) -> bool:
+    with localcontext() as context:
+        context.prec = 40
+        return abs(declared - expected) * 10_000 <= abs(expected) * tolerance_bps
+
+
 def evaluate(plan: RulePlan, observations: tuple[Observation, ...]) -> tuple[Finding, ...]:
     sources = {(item.ref.side, item.ref.field): item for item in observations}
     if len(sources) != len(observations):
@@ -152,7 +158,7 @@ def evaluate(plan: RulePlan, observations: tuple[Observation, ...]) -> tuple[Fin
                 total, *parts = values
                 expected = sum(parts, Decimal(0))
                 # The plan's parts are the reference. An expected zero only matches zero.
-                passed = abs(total - expected) * 10000 <= expected * check.tolerance_bps
+                passed = compare_amounts(total, expected, check.tolerance_bps)
         elif isinstance(check, DateCheck):
             passed = values[0] < values[1]
         else:

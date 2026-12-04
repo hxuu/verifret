@@ -5,7 +5,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from .config import settings
 from .db import Base, engine
-from .pilot import router as pilot
+from .pilot import review_routes, router as pilot
 
 
 def create_app(*, legacy: bool = False) -> FastAPI:
@@ -21,6 +21,7 @@ def create_app(*, legacy: bool = False) -> FastAPI:
         CORSMiddleware, allow_origins=settings.cors_origins, allow_methods=["*"], allow_headers=["*"],
     )
     app.include_router(pilot.router, prefix="/api")
+    app.include_router(review_routes.router, prefix="/api")
     if legacy:
         from .routers import checks, core
 

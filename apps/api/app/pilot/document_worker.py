@@ -167,6 +167,20 @@ def raster(data: bytes, page_number: int) -> bytes:
     return stream.getvalue()
 
 
+def read_box(data: bytes, page_number: int, box: tuple[float, float, float, float]) -> dict:
+    with decode_pdf(data) as document:
+        page = document[page_number - 1]
+        text_page = page.get_textpage()
+        try:
+            left, top, right, bottom = box
+            height = page.get_height()
+            value = text_page.get_text_bounded(left, height - bottom, right, height - top)
+            return {"reading": value.strip()[:MAX_CELL_LENGTH] or None}
+        finally:
+            text_page.close()
+            page.close()
+
+
 def main():
     resource.setrlimit(resource.RLIMIT_CPU, (8, 8))
     resource.setrlimit(resource.RLIMIT_AS, (512 * 1024 * 1024,) * 2)
@@ -174,6 +188,9 @@ def main():
     try:
         if sys.argv[1] == "inspect":
             result = json.dumps(inspect(data), ensure_ascii=True).encode("ascii")
+        elif sys.argv[1] == "read_box":
+            box = tuple(map(float, sys.argv[3:7]))
+            result = json.dumps(read_box(data, int(sys.argv[2]), box)).encode("ascii")
         else:
             result = raster(data, int(sys.argv[2]))
     except DocumentIssue as exc:

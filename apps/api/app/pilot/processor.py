@@ -59,3 +59,10 @@ def preview_page(data: bytes, page: int) -> bytes:
     if not result.startswith(PNG_MAGIC):
         raise HTTPException(422, "A safe preview could not be created for this page")
     return result
+
+
+def read_pdf_box(data: bytes, page: int, box: tuple[float, float, float, float]) -> str | None:
+    result = json.loads(process(data, "read_box", str(page), *(str(coordinate) for coordinate in box)))
+    if "reading" not in result:
+        raise HTTPException(422, "The selected region could not be read.")
+    return result["reading"]
