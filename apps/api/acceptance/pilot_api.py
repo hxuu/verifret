@@ -1,4 +1,4 @@
-"""Reviewer-facing API actions using a real reviewer session."""
+"""Reviewer-facing API actions for corpus replay using a real reviewer session."""
 import json
 from pathlib import Path
 from urllib.parse import quote
@@ -41,3 +41,13 @@ class PilotAPI:
             "Content-Type": "application/octet-stream",
             "X-Document-Metadata": quote(json.dumps(metadata)),
         }, content=path.read_bytes()).json()
+
+    def register(self, operation, document, field, source, value, unit=None, scope="shipment"):
+        return self.call(
+            "POST", f"operations/{operation}/documents/{document}/fields", 201,
+            json={"field": field, "scope": scope, "source": source, "status": "confirmed",
+                  "value": value, "unit": unit},
+        ).json()
+
+    def run(self, operation):
+        return self.call("POST", f"operations/{operation}/runs", 201).json()

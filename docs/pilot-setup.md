@@ -4,7 +4,7 @@ Open the verification workspace at `/workspace` in the normal Verifret web app. 
 
 ## Supabase and invitations
 
-Apply the migrations in `supabase/migrations` to a Supabase project. Keep the `verification` schema out of the PostgREST exposed schemas. Set the web origin and its `/workspace` URL in the Supabase Auth redirect allowlist. Disable public sign-up and enable the Auth email provider. Enable TOTP enrollment and verification for report approval.
+Apply the migrations in `supabase/migrations` to a Supabase project. Keep the `verification` schema out of the PostgREST exposed schemas. Set the web origin and its `/workspace` URL in the Supabase Auth redirect allowlist. Disable public sign-up and enable the Auth email provider. Enable TOTP enrollment and verification in Supabase Auth for report approval. Use HTTPS for the web app and API when deploying to a public host.
 
 Invite each reviewer through Supabase Auth with `/workspace` as the redirect target. Use the invited user's Supabase Auth UUID to create its workspace with the SQL editor. Grant access only to reviewers taking part in the synthetic pilot.
 
@@ -27,7 +27,7 @@ Run the API on Linux with Bubblewrap and unprivileged user namespaces enabled. T
 
 ## Local browser acceptance
 
-Run the opt-in browser tests against a disposable Supabase stack. The suite creates two synthetic invitations and exercises sign-in, PDF intake and safe previews, upload handling, and isolation through the web app, API, database role, and Storage.
+Run the opt-in browser tests against a disposable Supabase stack. The suite creates two synthetic invitations and exercises sign-in, document intake and safe previews, workspace isolation, field confirmation, acknowledgments, chronology, cross-document equations, and PDF approval with MFA. It also replays 30 synthetic operations through the signed-in API.
 
 Install the Supabase CLI and Docker. Start the local stack from the repository root using `supabase start`. It applies the migrations and starts Supabase on port 55321 and Postgres on port 55322.
 
@@ -56,7 +56,7 @@ source apps/api/acceptance/local_env.sh
 cd apps/api
 source .venv/bin/activate
 python -m playwright install chromium
-VERIFRET_PILOT_ACCEPTANCE=1 python -m pytest acceptance/pilot_browser.py -q
+VERIFRET_PILOT_ACCEPTANCE=1 python -m pytest acceptance/pilot_browser.py -qs
 ```
 
 Set `VERIFRET_ACCEPTANCE_CHROMIUM` to a local Chromium executable to use it instead of the Playwright download. Use `supabase stop` when you finish with the local stack.
