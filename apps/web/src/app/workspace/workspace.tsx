@@ -1,10 +1,28 @@
 "use client"
 
 import Link from "next/link"
-import { useEffect, useState, type FormEvent } from "react"
-import type { Session } from "@supabase/supabase-js"
-import { api, browserAuth, type Operation } from "./client"
+import { useEffect, useRef, useState, type FormEvent } from "react"
+import type { Session, SupabaseClient } from "@supabase/supabase-js"
+import { api, authConfigured, browserAuth, type Operation } from "./client"
 import { OperationDocuments, buttonClass, inputClass, panelClass } from "./documents"
+
+function acceptInvitation(auth: SupabaseClient, url: URL): Promise<boolean> | undefined {
+  const fragment = new URLSearchParams(url.hash.slice(1))
+  if (fragment.get("type") !== "invite" && url.searchParams.get("type") !== "invite") return
+
+  const tokenHash = url.searchParams.get("token_hash")
+  const accessToken = fragment.get("access_token")
+  const refreshToken = fragment.get("refresh_token")
+  if (tokenHash) {
+    return auth.auth.verifyOtp({ token_hash: tokenHash, type: "invite" })
+      .then(({ data, error }) => !error && !!data.session, () => false)
+  }
+  if (accessToken && refreshToken) {
+    return auth.auth.setSession({ access_token: accessToken, refresh_token: refreshToken })
+      .then(({ data, error }) => !error && !!data.session, () => false)
+  }
+  return Promise.resolve(false)
+}
 
 export function Workspace() {
   const [session, setSession] = useState<Session | null>()
@@ -12,27 +30,33 @@ export function Workspace() {
   const [error, setError] = useState("")
   const [busy, setBusy] = useState(false)
 
+  const invitation = useRef<Promise<boolean> | undefined>(undefined)
+
   useEffect(() => {
-    const url = new URL(window.location.href)
-    const fragment = new URLSearchParams(url.hash.slice(1))
-    const isInvite = fragment.get("type") === "invite" || url.searchParams.get("type") === "invite"
-    const tokenHash = url.searchParams.get("token_hash")
-    // The SDK consumes implicit invite tokens from the URL on first initialization.
     const auth = browserAuth()
-    if (!auth) {
-      setError("Workspace sign-in is unavailable.")
-      setSession(null)
-      return
+    if (!auth) return
+    let active = true
+    let unsubscribe: (() => void) | undefined
+    const inviteRequest = invitation.current ??= acceptInvitation(auth, new URL(window.location.href))
+    if (inviteRequest) window.history.replaceState(null, "", "/workspace")
+
+    async function subscribe() {
+      if (!auth) return
+      if (inviteRequest) {
+        const accepted = await inviteRequest
+        if (!active) return
+        setInvite(accepted)
+        if (!accepted) setError("The invitation could not be verified.")
+      }
+      const { data } = auth.auth.onAuthStateChange((_event, current) => setSession(current))
+      unsubscribe = () => data.subscription.unsubscribe()
     }
-    if (isInvite) setInvite(true)
-    const { data } = auth.auth.onAuthStateChange((_event, current) => setSession(current))
-    if (isInvite && tokenHash) {
-      window.history.replaceState(null, "", "/workspace")
-      void auth.auth.verifyOtp({ token_hash: tokenHash, type: "invite" }).then(({ error }) => {
-        if (error) setError("The invitation could not be verified.")
-      })
+
+    void subscribe()
+    return () => {
+      active = false
+      unsubscribe?.()
     }
-    return () => data.subscription.unsubscribe()
   }, [])
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -79,8 +103,9 @@ export function Workspace() {
         <h1 className="text-3xl font-bold tracking-tight">Verification workspace</h1>
         <p className="mt-2 text-ic-muted">Use synthetic documents only. PDF, XLSX, JPEG, and PNG files up to 10 MiB are supported.</p>
       </div>
+      {!authConfigured && <p role="alert" className="text-ic-red">Workspace sign-in is unavailable.</p>}
       {error && <p role="alert" className="text-ic-red">{error}</p>}
-      {session === undefined && <p role="status">Checking your session…</p>}
+      {authConfigured && session === undefined && <p role="status">Checking your session…</p>}
       {session === null || (session && invite) ? (
         <form onSubmit={submit} className={`${panelClass} max-w-md`}>
           <h2 className="font-bold">{session ? "Set your password" : "Reviewer sign-in"}</h2>

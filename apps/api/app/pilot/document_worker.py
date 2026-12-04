@@ -101,13 +101,14 @@ def workbook_sources(data: bytes) -> dict:
         for sheet in workbook.worksheets:
             cells = []
             sheet.reset_dimensions()
-            # Include one extra row and column so exceeding the limit is reported.
-            for row_number, row in enumerate(sheet.iter_rows(max_row=MAX_ROWS + 1), start=1):
+            for row_number, row in enumerate(sheet.iter_rows(), start=1):
+                if row_number > MAX_ROWS or len(row) > MAX_COLUMNS:
+                    raise DocumentIssue("limits")
                 for column_number, cell in enumerate(row, start=1):
                     if cell.value is None:
                         continue
                     cell_count += 1
-                    if row_number > MAX_ROWS or column_number > MAX_COLUMNS or cell_count > MAX_CELLS:
+                    if cell_count > MAX_CELLS:
                         raise DocumentIssue("limits")
                     cells.append({"cell": f"{get_column_letter(column_number)}{row_number}", **cell_reading(cell)})
             sheets.append({"name": sheet.title, "cells": cells})

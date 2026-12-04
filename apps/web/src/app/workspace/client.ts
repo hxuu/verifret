@@ -1,13 +1,14 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js"
 
 const apiBase = process.env.NEXT_PUBLIC_VERIFRET_API_URL ?? "http://localhost:8000"
+const authUrl = process.env.NEXT_PUBLIC_SUPABASE_URL
+const authKey = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY
+export const authConfigured = Boolean(authUrl && authKey)
 let client: SupabaseClient | undefined
 
 export function browserAuth() {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL
-  const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY
-  if (!url || !key) return undefined
-  return client ??= createClient(url, key)
+  if (!authUrl || !authKey) return undefined
+  return client ??= createClient(authUrl, authKey, { auth: { detectSessionInUrl: false } })
 }
 
 async function request(token: string, path: string, init?: RequestInit) {
