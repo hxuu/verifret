@@ -190,7 +190,8 @@ function FieldForm({ operationPath, document, token, source, revision, onSource,
           setValue(null)
           setField(event.target.value as FieldName)
         }}>
-          {Object.entries(fields).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+          {Object.entries(fields).filter(([key]) => document.format !== "xlsx" || !key.endsWith("_present"))
+            .map(([key, label]) => <option key={key} value={key}>{label}</option>)}
         </select>
       </label>
       <label className="grid gap-1">Scope
@@ -215,6 +216,9 @@ function FieldForm({ operationPath, document, token, source, revision, onSource,
       </label>}
       <Status previous={revision?.status} />
     </div>
+    {field.endsWith("_present") && <p className="text-sm text-ic-muted">
+      Inspect the selected region. A printed label alone supplies no evidence of a mark.
+    </p>}
     {error && <p role="alert" className="text-ic-red">{error}</p>}
     <div className="flex flex-wrap items-center gap-3">
       <button type="submit" className={button} disabled={busy || !pinned}>Save field</button>

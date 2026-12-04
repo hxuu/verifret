@@ -12,7 +12,7 @@ from .models import PilotDocument, new_id
 from .review import evaluate_snapshot
 from .review_models import PilotEquationRevision, PilotFieldRevision, PilotRun
 from .review_types import (
-    DocumentVersion, EquationInput, EquationRevision, FieldInput, FieldRevision, Finding,
+    MARK_FIELDS, DocumentVersion, EquationInput, EquationRevision, FieldInput, FieldRevision, Finding,
     Snapshot, as_utc, normalize_value,
 )
 from .router import Session, get_document, get_operation
@@ -102,11 +102,13 @@ def field_history(session: Session, operation_id: UUID, observation_id: UUID):
 def add_field_revision(
     session: Session, document: PilotDocument, data: FieldInput, prior: PilotFieldRevision | None = None,
 ):
+    if data.field in MARK_FIELDS and data.source.format == "xlsx":
+        raise HTTPException(422, "Select a visual PDF or image region for a mark observation.")
     if prior is None:
         if data.status == "excluded":
             raise HTTPException(422, "Only an existing observation can be excluded.")
         original, available = read_source(session, document, data.source)
-        if original is None and available and data.status == "confirmed":
+        if original is None and available and data.status == "confirmed" and data.field not in MARK_FIELDS:
             original = data.value
     else:
         if (data.field, data.scope, data.source.model_dump(mode="json")) != (

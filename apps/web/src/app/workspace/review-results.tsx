@@ -1,7 +1,8 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useEffect, useState, type ReactNode } from "react"
 import { api } from "./client"
+import { FindingAcknowledgment, type Acknowledgment } from "./finding-acknowledgment"
 import {
   fields, findingStatuses, reviewClasses, reviewStatuses, sourceLabel,
   type Finding, type RunSummary, type Source, type VerificationRun,
@@ -60,16 +61,53 @@ export function VerificationResults({ token, operationPath, onEvidence }: {
         </select>
       </label>}
       {error && <p role="alert" className="text-ic-red">{error}</p>}
-      {run && <ul className="grid gap-3">
-        {run.findings.map((finding) => <li key={finding.key}><FindingCard finding={finding} onEvidence={onEvidence} /></li>)}
-      </ul>}
+      {run && <RunFindings key={run.id} token={token} run={run} path={`${runsPath}/${run.id}/acknowledgments`}
+        onEvidence={onEvidence} />}
     </section>
   )
 }
 
-export function FindingCard({ finding, onEvidence }: {
+function RunFindings({ token, run, path, onEvidence }: {
+  token: string
+  run: VerificationRun
+  path: string
+  onEvidence: (documentId: string, source: Source) => void
+}) {
+  const [acknowledgments, setAcknowledgments] = useState<Acknowledgment[]>()
+  const [error, setError] = useState("")
+
+  useEffect(() => {
+    const controller = new AbortController()
+    void api<Acknowledgment[]>(token, path, { signal: controller.signal }).then(setAcknowledgments).catch((failure: Error) => {
+      if (!controller.signal.aborted) setError(failure.message)
+    })
+    return () => controller.abort()
+  }, [path, token])
+
+  return <>
+    {error && <p role="alert" className="text-ic-red">{error}</p>}
+    <ul className="grid gap-3">
+      {run.findings.map((finding) => (
+        <li key={finding.key}>
+          <FindingCard finding={finding} onEvidence={onEvidence}>
+            {finding.status !== "pass" && acknowledgments && (
+              <FindingAcknowledgment token={token} path={path} findingKey={finding.key}
+                recorded={acknowledgments.find((item) => item.finding_key === finding.key)}
+                onRecorded={(item) => setAcknowledgments((current) => [
+                  ...(current ?? []).filter((existing) => existing.id !== item.id), item,
+                ])} />
+            )}
+          </FindingCard>
+        </li>
+      ))}
+    </ul>
+  </>
+}
+
+export function FindingCard({ finding, onEvidence, children }: {
   finding: Finding
   onEvidence: (documentId: string, source: Source) => void
+  children?: ReactNode
 }) {
   const statusClass = finding.status === "pass" ? "text-emerald-800" :
     finding.status === "fail" ? "text-ic-red" : "text-amber-800"
@@ -108,6 +146,7 @@ export function FindingCard({ finding, onEvidence }: {
           </li>
         })}
       </ul>}
+      {children}
     </article>
   )
 }
