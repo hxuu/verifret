@@ -23,11 +23,44 @@ npm run dev          # http://localhost:3000  and  http://localhost:3000/demo
 cd apps/api
 python3 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
-python -m pytest -q                      # 17 tests
+python -m pytest -q
 uvicorn app.main:app --reload --port 8000   # http://localhost:8000/docs
 ```
 
 With PostgreSQL instead of SQLite: `docker compose up -d` at the root, then `cp apps/api/.env.example apps/api/.env`.
+
+## Private document reconciliation
+
+The local reconciliation slice pairs exporter and importer observations even when their file formats, names, and languages differ. Run these commands from `apps/api` in your private environment with synthetic documents. Install the optional tools with `pip install -r requirements-reconciliation.txt`.
+
+Register `python -m app.rule_authoring` as a **stdio MCP** server for rule authoring. `search_tools` returns the public schema. `execute` validates the program and tests it against a fixed synthetic fixture. Keep MCP prompts and inputs generic. Run private inspection and evaluation separately from the MCP client:
+
+```bash
+python -m app.reconcile_local inspect sources.json
+python -m app.reconcile_local run plan.json confirmed.json
+```
+
+`sources.json` is a list of locally selected anchors. A native PDF anchor contains a `ref`, `format: "pdf"`, `file`, one-based `page`, and a `box` of `[left, top, right, bottom]` in PDF points. An XLSX anchor uses `format: "xlsx"`, `file`, `sheet`, and `cell`. Example of a reference: `{"side":"exporter","field":"gross_weight"}`. Inspection produces unconfirmed candidates with source locations. A reviewer creates `confirmed.json` as a list of entries containing `ref`, `evidence`, `confirmed: true`, and a `value` formatted as kilograms, an ISO date, or `present`/`absent` for a visually reviewed stamp or signature. The runner reports `needs_input` when a selected observation is unconfirmed or unavailable. Formula cells are left unread; enter the verified value against an authoritative source when applicable.
+
+An example program for `plan.json`:
+
+```json
+{
+  "checks": [
+    {
+      "op": "weight_matches_sum",
+      "total": {"side": "exporter", "field": "gross_weight"},
+      "parts": [
+        {"side": "importer", "field": "net_weight"},
+        {"side": "importer", "field": "packaging_weight"}
+      ],
+      "tolerance_bps": 50
+    }
+  ]
+}
+```
+
+This slice uses local file selection and manual confirmation. The hosted tester workflow still needs authenticated workspace isolation, sandboxed file processing, an evidence UI, versioned results, and approval. [MCP data boundary](docs/adr/0004-keep-business-data-out-of-mcp-rule-authoring.md)
 
 ## Where to edit
 
