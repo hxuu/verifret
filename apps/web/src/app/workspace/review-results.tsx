@@ -115,7 +115,7 @@ export function FindingCard({ finding, onEvidence, children }: {
   const statusClass = finding.status === "pass" ? "text-emerald-800" :
     finding.status === "fail" ? "text-ic-red" : "text-amber-800"
   return (
-    <article className="grid gap-2 rounded-lg border border-border p-4">
+    <article className="grid gap-2 rounded-[var(--radius)] border border-border p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h4 className="font-bold">{finding.title}</h4>
         <span className={`font-semibold ${statusClass}`}>{findingStatuses[finding.status]}</span>
@@ -135,7 +135,7 @@ export function FindingCard({ finding, onEvidence, children }: {
         {finding.evidence.map((item, index) => {
           const source = item.source
           return <li key={`${item.field_revision_id ?? item.equation_revision_id ?? item.document_id}-${index}`}
-            className="grid content-start gap-1 rounded-lg bg-background p-3 text-sm">
+            className="grid content-start gap-1 rounded-[var(--radius)] bg-background p-3 text-sm">
             <span className="font-semibold capitalize">{item.origin} · {item.filename} · v{item.document_version}</span>
             <span>{item.equation_expression ?? (item.field && fields[item.field])}</span>
             {item.status && <span>{reviewStatuses[item.status]}</span>}

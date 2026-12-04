@@ -110,7 +110,7 @@ def _report(session: Session, operation_id: UUID, run_id: UUID, report_id: UUID)
 
 @router.post(REPORTS_PATH, status_code=201)
 def create_report(operation_id: UUID, run_id: UUID, response: Response, session: Session) -> ReportView:
-    operation = get_operation(session, operation_id, lock=True)
+    operation = get_operation(session, operation_id, lock=True, active=True)
     run = RunView.model_validate(get_run(session, operation_id, run_id))
     acknowledgments = list_acknowledgments(session, operation_id, run_id)
     digest = sha256(",".join(item.id for item in acknowledgments).encode("ascii")).hexdigest()
@@ -161,7 +161,7 @@ def preview_report(operation_id: UUID, run_id: UUID, report_id: UUID, session: S
 def approve_report(
     operation_id: UUID, run_id: UUID, report_id: UUID, data: ApproveReport, response: Response, session: Session,
 ) -> ReportView:
-    get_operation(session, operation_id, lock=True)
+    get_operation(session, operation_id, lock=True, active=True)
     report, approval = _report(session, operation_id, run_id, report_id)
     if session.assurance != "aal2":
         raise HTTPException(403, "Verify your second factor before approving a report.")

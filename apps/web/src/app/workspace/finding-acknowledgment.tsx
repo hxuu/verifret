@@ -45,7 +45,7 @@ export function FindingAcknowledgment({ token, path, findingKey, recorded, onRec
   }
 
   if (recorded) return (
-    <div className="grid gap-1 rounded-lg bg-background p-3 text-sm">
+    <div className="grid gap-1 rounded-[var(--radius)] bg-background p-3 text-sm">
       <p className="font-semibold">Acknowledged <time dateTime={recorded.created_at}>
         {new Date(recorded.created_at).toLocaleString()}
       </time></p>

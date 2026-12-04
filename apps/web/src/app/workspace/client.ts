@@ -8,25 +8,64 @@ let client: SupabaseClient | undefined
 
 export function browserAuth() {
   if (!authUrl || !authKey) return undefined
-  return client ??= createClient(authUrl, authKey, { auth: { detectSessionInUrl: false } })
+  return client ??= createClient(authUrl, authKey, {
+    auth: { detectSessionInUrl: false, persistSession: true, autoRefreshToken: true, flowType: "implicit" },
+  })
 }
 
-async function request(token: string, path: string, init?: RequestInit) {
+/** An API failure that keeps the HTTP status so callers can react to 401/403/409. */
+export class ApiError extends Error {
+  constructor(message: string, readonly status: number) {
+    super(message)
+  }
+}
+
+function detailMessage(detail: unknown): string | undefined {
+  if (typeof detail === "string") return detail
+  if (Array.isArray(detail) && detail.length) {
+    const first = detail[0] as { msg?: unknown; loc?: unknown[] }
+    const field = Array.isArray(first?.loc) ? String(first.loc[first.loc.length - 1] ?? "") : ""
+    if (typeof first?.msg === "string") return field && field !== "body" ? `${field}: ${first.msg}` : first.msg
+  }
+}
+
+async function requestUrl(url: string, token: string, init?: RequestInit) {
   const headers = new Headers(init?.headers)
   headers.set("Authorization", `Bearer ${token}`)
   if (typeof init?.body === "string" && !headers.has("Content-Type")) {
     headers.set("Content-Type", "application/json")
   }
-  const response = await fetch(`${apiBase}/api/pilot${path}`, { ...init, headers, cache: "no-store" })
+  let response: Response
+  try {
+    response = await fetch(url, { ...init, headers, cache: "no-store" })
+  } catch (failure) {
+    if ((failure as Error).name === "AbortError") throw failure
+    throw new ApiError("The Verifret API cannot be reached. Check your connection or try again shortly.", 0)
+  }
   if (!response.ok) {
     const error: { detail?: unknown } | null = await response.json().catch(() => null)
-    throw new Error(typeof error?.detail === "string" ? error.detail : "The workspace request failed.")
+    const fallback = response.status === 429 ? "Too many requests. Wait a moment and try again." : "The workspace request failed."
+    throw new ApiError(detailMessage(error?.detail) ?? fallback, response.status)
   }
   return response
 }
 
+function request(token: string, path: string, init?: RequestInit) {
+  return requestUrl(`${apiBase}/api/pilot${path}`, token, init)
+}
+
 export async function api<T>(token: string, path: string, init?: RequestInit): Promise<T> {
   const response = await request(token, path, init)
+  if (response.status === 204) return undefined as T
+  return response.json()
+}
+
+/** Requests relative to /api, for account and admin routes. */
+export async function apiRoot<T>(token: string, path: string, init?: RequestInit): Promise<T> {
+  const response = await requestUrl(`${apiBase}/api${path}`, token, init)
+  if (response.status === 204 || response.status === 202 && !response.headers.get("content-type")?.includes("json")) {
+    return undefined as T
+  }
   return response.json()
 }
 
@@ -83,6 +122,42 @@ export type Operation = {
   title: string
   company: string
   created_at: string
+  archived_at?: string | null
+}
+
+export type Account = {
+  user_id: string
+  email: string
+  full_name: string
+  company: string
+  role: "reviewer" | "admin"
+  status: "active" | "suspended"
+  created_at: string | null
+  workspace_id: string
+  assurance: "aal1" | "aal2"
+  admin_tools: boolean
+}
+
+export type AdminAccount = {
+  user_id: string
+  email: string
+  full_name: string
+  company: string
+  role: "reviewer" | "admin"
+  status: "active" | "suspended"
+  created_at: string | null
+  last_sign_in_at: string | null
+  email_confirmed: boolean
+  operations: number
+  documents: number
+  reports: number
+  is_self: boolean
+}
+
+export type RedactionTerm = {
+  id: string
+  term: string
+  created_at: string
 }
 
 export type PdfPage = {
@@ -112,6 +187,7 @@ export type IntakeDocument = {
   format: "pdf" | "xlsx" | "jpeg" | "png"
   digest: string
   created_at: string
+  archived_at?: string | null
   preview: {
     pdf?: { pages: PdfPage[] }
     xlsx?: { sheets: { name: string; cells: Cell[] }[] }

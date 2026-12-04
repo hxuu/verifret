@@ -109,10 +109,11 @@ export const reviewStatuses: Record<ReviewStatus, string> = {
   unavailable: "Unavailable", excluded: "Excluded",
 }
 
+// Same visual language as the landing page and ./ui.tsx: paper cards, ink borders, ink buttons.
 export const reviewClasses = {
-  panel: "grid gap-3 rounded-xl border border-border bg-card p-4 sm:p-6",
-  input: "min-w-0 rounded-lg border border-border bg-background px-3 py-2",
-  button: "justify-self-start rounded-lg bg-ic-violet px-4 py-2 font-semibold text-white disabled:opacity-60",
+  panel: "grid gap-3 rounded-[var(--radius)] border border-ic-ink/20 bg-white p-4 shadow-[10px_12px_0_-6px_var(--ic-violet-wash)] sm:p-6",
+  input: "min-h-10 min-w-0 rounded-[var(--radius)] border border-input bg-white px-3 py-2 text-sm outline-none transition focus-visible:border-ic-violet focus-visible:ring-3 focus-visible:ring-ic-violet/20 disabled:opacity-60",
+  button: "inline-flex h-10 items-center justify-center gap-2 justify-self-start rounded-[var(--radius)] bg-ic-ink px-4 text-sm font-semibold text-white transition hover:bg-ic-ink/85 active:translate-y-px disabled:pointer-events-none disabled:opacity-60",
 }
 
 export function pageSource(document: IntakeDocument, page = 1): Source | null {

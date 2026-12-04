@@ -6,7 +6,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from .config import settings
 from .db import Base, engine
 from .guard import GuardMiddleware
-from .pilot import acknowledgments, reports, review_routes, router as pilot
+from .pilot import accounts, acknowledgments, redactions, reports, review_routes, router as pilot
 
 
 def create_app(*, legacy: bool = False) -> FastAPI:
@@ -34,6 +34,8 @@ def create_app(*, legacy: bool = False) -> FastAPI:
     app.include_router(review_routes.router, prefix="/api")
     app.include_router(acknowledgments.router, prefix="/api")
     app.include_router(reports.router, prefix="/api")
+    app.include_router(redactions.router, prefix="/api")
+    app.include_router(accounts.router, prefix="/api")
     if legacy:
         from .routers import checks, core
 

@@ -85,7 +85,7 @@ def run_acknowledgments(operation_id: UUID, run_id: UUID, response: Response,
 @router.post("/operations/{operation_id}/runs/{run_id}/acknowledgments", status_code=201)
 def acknowledge_finding(operation_id: UUID, run_id: UUID, data: AcknowledgmentInput, response: Response,
                         session: Session) -> AcknowledgmentView:
-    get_operation(session, operation_id, lock=True)
+    get_operation(session, operation_id, lock=True, active=True)
     run = get_run(session, operation_id, run_id)
     finding = next((item for item in run.findings if item["key"] == data.finding_key), None)
     if finding is None:

@@ -63,7 +63,7 @@ export function ReportMfa({ onVerified }: { onVerified: () => void }) {
     }
   }
 
-  return <div className="grid gap-3 rounded-lg border border-border p-3">
+  return <div className="grid gap-3 rounded-[var(--radius)] border border-border p-3">
     {loading && <p role="status">Checking your authenticator…</p>}
     {error && <p role="alert" className="text-ic-red">{error}</p>}
     {!factor && !loading && <div>

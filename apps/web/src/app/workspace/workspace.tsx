@@ -1,331 +1,220 @@
 "use client"
 
+import { createContext, useContext, useEffect } from "react"
 import Link from "next/link"
-import { useEffect, useRef, useState, type FormEvent } from "react"
-import type { Session, SupabaseClient } from "@supabase/supabase-js"
-import { api, authConfigured, browserAuth, probe, type IntakeDocument, type Operation } from "./client"
-import { OperationDocuments, buttonClass, documentTypes, inputClass, panelClass } from "./documents"
-import { ExtractionSettings } from "./provider-settings"
-import { PilotLab } from "./test-lab"
-import type { Snapshot } from "./review-client"
+import { usePathname, useRouter } from "next/navigation"
+import { AnimatePresence, motion } from "motion/react"
+import {
+  ArrowLeft, Bot, ChevronsUpDown, EyeOff, FlaskConical, FolderOpen, Loader2, LogOut, RefreshCw, ShieldAlert,
+  ShieldCheck, UserRound, Users,
+} from "lucide-react"
+import {
+  Sidebar, SidebarContent, SidebarFooter, SidebarGroup, SidebarGroupContent, SidebarGroupLabel, SidebarHeader,
+  SidebarInset, SidebarMenu, SidebarMenuButton, SidebarMenuItem, SidebarProvider, SidebarTrigger,
+} from "@/components/ui/sidebar"
+import { Separator } from "@/components/ui/separator"
+import { Avatar, AvatarFallback } from "@/components/ui/avatar"
+import {
+  DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
+import { Skeleton } from "@/components/ui/skeleton"
+import { AuthShell, FormAlert, primaryButton } from "@/components/auth/auth-shell"
+import { useAuth } from "@/components/auth/auth-provider"
+import type { Account } from "./client"
+import { initials, ui } from "./ui"
 
-function acceptInvitation(auth: SupabaseClient, url: URL): Promise<boolean> | undefined {
-  const fragment = new URLSearchParams(url.hash.slice(1))
-  if (fragment.get("type") !== "invite" && url.searchParams.get("type") !== "invite") return
+type WorkspaceContext = { token: string; account: Account }
+const Context = createContext<WorkspaceContext | null>(null)
 
-  const tokenHash = url.searchParams.get("token_hash")
-  const accessToken = fragment.get("access_token")
-  const refreshToken = fragment.get("refresh_token")
-  if (tokenHash) {
-    return auth.auth.verifyOtp({ token_hash: tokenHash, type: "invite" })
-      .then(({ data, error }) => !error && !!data.session, () => false)
-  }
-  if (accessToken && refreshToken) {
-    return auth.auth.setSession({ access_token: accessToken, refresh_token: refreshToken })
-      .then(({ data, error }) => !error && !!data.session, () => false)
-  }
-  return Promise.resolve(false)
+export function useWorkspace() {
+  const value = useContext(Context)
+  if (!value) throw new Error("useWorkspace must be used inside the workspace")
+  return value
 }
 
-export function Workspace() {
-  const [session, setSession] = useState<Session | null>()
-  const [invite, setInvite] = useState(false)
-  const [error, setError] = useState("")
-  const [busy, setBusy] = useState(false)
+const NAV = [
+  { href: "/workspace", label: "Shipment desk", icon: FolderOpen },
+  { href: "/workspace/sensitive-terms", label: "Sensitive terms", icon: EyeOff },
+  { href: "/workspace/ai", label: "AI reader", icon: Bot },
+  { href: "/workspace/lab", label: "Test lab", icon: FlaskConical },
+]
 
-  const invitation = useRef<Promise<boolean> | undefined>(undefined)
+function isInvitationLink() {
+  const fragment = new URLSearchParams(window.location.hash.slice(1))
+  const query = new URLSearchParams(window.location.search)
+  return [fragment.get("type"), query.get("type")].some((type) => type === "invite" || type === "recovery" || type === "signup")
+}
+
+export function WorkspaceShell({ children }: { children: React.ReactNode }) {
+  const { status, session, account, accountProblem, refreshAccount, signOut } = useAuth()
+  const router = useRouter()
+  const path = usePathname()
 
   useEffect(() => {
-    const auth = browserAuth()
-    if (!auth) return
-    let active = true
-    let unsubscribe: (() => void) | undefined
-    const inviteRequest = invitation.current ??= acceptInvitation(auth, new URL(window.location.href))
-    if (inviteRequest) window.history.replaceState(null, "", "/workspace")
-
-    async function subscribe() {
-      if (!auth) return
-      if (inviteRequest) {
-        const accepted = await inviteRequest
-        if (!active) return
-        setInvite(accepted)
-        if (!accepted) setError("The invitation could not be verified.")
-      }
-      const { data } = auth.auth.onAuthStateChange((_event, current) => setSession(current))
-      unsubscribe = () => data.subscription.unsubscribe()
+    // Invitation emails sent before the accounts release still point at /workspace.
+    if (isInvitationLink()) {
+      router.replace(`/auth/callback${window.location.search}${window.location.hash}`)
+      return
     }
+    if (status === "signed-out") router.replace(`/login?next=${encodeURIComponent(path)}`)
+  }, [path, router, status])
 
-    void subscribe()
-    return () => {
-      active = false
-      unsubscribe?.()
-    }
-  }, [])
-
-  async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    const auth = browserAuth()
-    if (!auth) return
-    const form = new FormData(event.currentTarget)
-    const password = String(form.get("password"))
-    setBusy(true)
-    setError("")
-    try {
-      if (invite && session) {
-        const { error } = await auth.auth.updateUser({ password })
-        if (error) throw error
-        setInvite(false)
-      } else {
-        const { error } = await auth.auth.signInWithPassword({
-          email: String(form.get("email")).trim(),
-          password,
-        })
-        if (error) throw error
-        setInvite(false)
-      }
-    } catch {
-      setError(invite && session ? "Choose a password that meets the security requirements." : "Sign-in failed. Check your credentials and invitation.")
-    } finally {
-      setBusy(false)
-    }
+  if (status === "unconfigured") {
+    return (
+      <AuthShell eyebrow="Configuration" title="Sign-in is not configured." stamp="bloque"
+        intro="Set NEXT_PUBLIC_SUPABASE_URL, NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY and NEXT_PUBLIC_VERIFRET_API_URL in apps/web/.env.local, then restart the web app.">
+        <Link href="/" className={primaryButton}>Back to the site</Link>
+      </AuthShell>
+    )
   }
 
-  return (
-    <main className="mx-auto grid max-w-7xl gap-6 px-4 py-8 sm:px-8">
-      <header className="flex flex-wrap items-center justify-between gap-4 border-b border-border pb-4">
-        <Link href="/" className="text-lg font-bold tracking-tight text-ic-violet">Verifret</Link>
-        {session && !invite && (
-          <button type="button" className="underline" onClick={() => {
-            void browserAuth()?.auth.signOut({ scope: "local" }).then(({ error }) => {
-              if (error) setError("Sign-out failed. Try again.")
-            })
-          }}>Sign out</button>
-        )}
-      </header>
-      <div>
-        <h1 className="text-3xl font-bold tracking-tight">Verification workspace</h1>
-        <p className="mt-2 text-ic-muted">Use synthetic documents only. PDF, XLSX, JPEG, and PNG files up to 10 MiB are supported.</p>
-      </div>
-      {!authConfigured && <p role="alert" className="text-ic-red">Workspace sign-in is unavailable.</p>}
-      {error && <p role="alert" className="text-ic-red">{error}</p>}
-      {authConfigured && session === undefined && <p role="status">Checking your session…</p>}
-      {session === null || (session && invite) ? (
-        <form onSubmit={submit} className={`${panelClass} max-w-md`}>
-          <h2 className="font-bold">{session ? "Set your password" : "Reviewer sign-in"}</h2>
-          {!session && (
-            <label className="grid gap-1">Email
-              <input name="email" type="email" autoComplete="email" required className={inputClass} />
-            </label>
-          )}
-          <label className="grid gap-1">Password
-            <input name="password" type="password" autoComplete={session ? "new-password" : "current-password"} required className={inputClass} />
-          </label>
-          <button className={buttonClass} disabled={busy}>{session ? "Set password" : "Sign in"}</button>
-        </form>
-      ) : session ? <WorkspaceDesk key={session.user.id} token={session.access_token} /> : null}
-    </main>
-  )
-}
-
-function WorkspaceDesk({ token }: { token: string }) {
-  const [tab, setTab] = useState<"desk" | "lab" | "settings">("desk")
-  return (
-    <>
-      <nav className="flex flex-wrap gap-2 border-b border-border pb-2" aria-label="Workspace sections">
-        {([
-          ["desk", "Shipment desk"],
-          ["lab", "Test lab"],
-          ["settings", "AI reader"],
-        ] as const).map(([key, label]) => (
-          <button key={key} type="button" aria-pressed={tab === key} onClick={() => setTab(key)}
-            className="rounded-full border border-border px-4 py-2 text-sm font-semibold aria-pressed:border-ic-violet aria-pressed:bg-ic-violet-wash">
-            {label}
+  if (session && accountProblem) {
+    const suspended = accountProblem.kind === "suspended"
+    return (
+      <AuthShell eyebrow={suspended ? "Access paused" : "Workspace unavailable"} stamp="bloque"
+        title={suspended ? "This account is suspended." : accountProblem.kind === "unreachable" ? "We cannot reach the API." : "Your workspace is not ready."}
+        intro={suspended ? "An administrator paused your access. Your files are kept. Contact your administrator to restore it." : accountProblem.message}>
+        <div className="grid gap-3">
+          {!suspended && <button type="button" className={primaryButton} onClick={() => void refreshAccount()}><RefreshCw className="size-4" />Try again</button>}
+          <button type="button" className={ui.secondary + " h-11"} onClick={() => void signOut().then(() => router.replace("/login?notice=signed-out"))}>
+            <LogOut className="size-4" />Sign out
           </button>
-        ))}
-      </nav>
-      {tab === "desk" && <Operations token={token} />}
-      {tab === "lab" && <PilotLab token={token} />}
-      {tab === "settings" && <ExtractionSettings token={token} />}
-    </>
+        </div>
+      </AuthShell>
+    )
+  }
+
+  if (!session || !account) {
+    return (
+      <div className="grid min-h-svh place-items-center bg-ic-paper" role="status">
+        <div className="grid w-72 gap-3">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/brand/logo-horizontal.svg" alt="Import Control" className="mx-auto mb-3 h-9 w-auto" />
+          <Skeleton className="h-3 w-full" /><Skeleton className="h-3 w-4/5" /><Skeleton className="h-3 w-2/3" />
+          <p className="mt-2 flex items-center justify-center gap-2 text-sm text-ic-muted"><Loader2 className="size-4 animate-spin" />Opening your workspace…</p>
+        </div>
+      </div>
+    )
+  }
+
+  const adminOnly = path.startsWith("/workspace/admin") && !account.admin_tools
+  const current = [...NAV, { href: "/workspace/account", label: "Account" }, { href: "/workspace/admin", label: "Accounts & access" }]
+    .filter((item) => item.href === "/workspace" ? path === "/workspace" : path.startsWith(item.href))[0]
+
+  return (
+    <Context.Provider value={{ token: session.access_token, account }}>
+      <div className="bg-ic-violet px-4 py-1.5 text-center text-xs text-white" role="note">
+        Private synthetic pilot. Use synthetic documents only. PDF, XLSX, JPEG, and PNG files up to 10 MiB are supported.
+      </div>
+      <SidebarProvider>
+        <WorkspaceSidebar account={account} path={path} onSignOut={async () => { await signOut(); router.replace("/login?notice=signed-out") }} />
+        <SidebarInset className="bg-ic-paper">
+          <header className="sticky top-0 z-20 flex h-14 items-center gap-3 border-b border-border bg-ic-paper/90 px-4 backdrop-blur md:px-8">
+            <SidebarTrigger />
+            <Separator orientation="vertical" className="h-5" />
+            <p className="truncate text-sm text-ic-muted">
+              {account.company || "My workspace"} <span className="text-ic-ink/30">/</span> <span className="font-semibold text-ic-ink">{current?.label ?? "Workspace"}</span>
+            </p>
+            <div className="ml-auto flex items-center gap-2">
+              {account.assurance === "aal2" && <span className="hidden items-center gap-1 rounded-full bg-ic-tint px-2.5 py-1 text-xs font-semibold text-ic-blue-text sm:flex"><ShieldCheck className="size-3.5" />MFA verified</span>}
+              {account.role === "admin" && <span className="rounded-full bg-ic-violet-wash px-2.5 py-1 text-xs font-semibold text-ic-violet">Admin</span>}
+            </div>
+          </header>
+          <AnimatePresence mode="wait">
+            <motion.div key={path} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }}
+              transition={{ duration: 0.22, ease: "easeOut" }} className="mx-auto w-full max-w-[1280px] px-4 py-8 md:px-8">
+              {adminOnly ? (
+                <div className="grid max-w-lg gap-4">
+                  <ShieldAlert className="size-10 text-ic-red" />
+                  <h1 className="font-semi text-2xl font-bold">Administrators only</h1>
+                  <FormAlert>Your account does not have access to account management.</FormAlert>
+                  <Link href="/workspace" className={ui.primary + " justify-self-start"}>Back to the desk</Link>
+                </div>
+              ) : children}
+            </motion.div>
+          </AnimatePresence>
+        </SidebarInset>
+      </SidebarProvider>
+    </Context.Provider>
   )
 }
 
-const SAMPLE_FILES = [
-  ["good-invoice.pdf", "exporter", "commercial_invoice"],
-  ["french-invoice.pdf", "exporter", "commercial_invoice"],
-  ["good-packing-list.xlsx", "importer", "packing_list"],
-  ["scanned-packing-list.pdf", "importer", "packing_list"],
-] as const
-
-function Operations({ token }: { token: string }) {
-  const [operations, setOperations] = useState<Operation[]>([])
-  const [selected, setSelected] = useState("")
-  const [documents, setDocuments] = useState<IntakeDocument[]>([])
-  const [snapshot, setSnapshot] = useState<Snapshot>()
-  const [error, setError] = useState("")
-  const [busy, setBusy] = useState(false)
-  const [loadingSample, setLoadingSample] = useState(false)
-
-  useEffect(() => {
-    const controller = new AbortController()
-    void api<Operation[]>(token, "/operations", { signal: controller.signal })
-      .then(setOperations)
-      .catch((failure: Error) => { if (!controller.signal.aborted) setError(failure.message) })
-    return () => controller.abort()
-  }, [token])
-
-  useEffect(() => {
-    if (!selected) { setDocuments([]); setSnapshot(undefined); return }
-    const controller = new AbortController()
-    void Promise.all([
-      api<IntakeDocument[]>(token, `/operations/${selected}/documents`, { signal: controller.signal }),
-      api<Snapshot>(token, `/operations/${selected}/inputs`, { signal: controller.signal }),
-    ]).then(([nextDocuments, nextSnapshot]) => {
-      setDocuments(nextDocuments)
-      setSnapshot(nextSnapshot)
-    }).catch((failure: Error) => {
-      if (!controller.signal.aborted) setError(failure.message)
-    })
-    return () => controller.abort()
-  }, [selected, token])
-
-  async function create(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    const form = event.currentTarget
-    const data = new FormData(form)
-    setError("")
-    setBusy(true)
-    try {
-      const operation = await api<Operation>(token, "/operations", {
-        method: "POST", body: JSON.stringify({ title: data.get("title"), company: data.get("company") }),
-      })
-      setOperations((current) => [operation, ...current])
-      setSelected(operation.id)
-      form.reset()
-    } catch (failure) {
-      setError((failure as Error).message)
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  async function loadSample() {
-    setError("")
-    setLoadingSample(true)
-    try {
-      const operation = await api<Operation>(token, "/operations", {
-        method: "POST",
-        body: JSON.stringify({ title: "Synthetic shipment · Casablanca → Marseille", company: "Synthetic Trading Company" }),
-      })
-      for (const [name, origin, documentType] of SAMPLE_FILES) {
-        const response = await fetch(`/samples/${name}`, { cache: "no-store" })
-        if (!response.ok) throw new Error(`The sample ${name} is missing.`)
-        const uploaded = await probe(`/operations/${operation.id}/documents`, {
-          method: "POST",
-          body: await response.blob(),
-          headers: {
-            "Content-Type": "application/octet-stream",
-            "X-Document-Metadata": encodeURIComponent(JSON.stringify({
-              filename: name, origin, document_type: documentType,
-            })),
-          },
-        }, token)
-        if (uploaded.status !== 201) {
-          throw new Error(`${name} was not accepted: ${uploaded.text.slice(0, 120)}`)
-        }
-      }
-      setOperations((current) => [operation, ...current])
-      setSelected(operation.id)
-    } catch (failure) {
-      setError((failure as Error).message)
-    } finally {
-      setLoadingSample(false)
-    }
-  }
-
-  const operation = operations.find((item) => item.id === selected)
-  const evidence = new Set((snapshot?.fields ?? []).map((item) => item.observation_id)).size
-  const exporterDocs = documents.filter((item) => item.origin === "exporter").length
-  const importerDocs = documents.filter((item) => item.origin === "importer").length
-  const nextStep = !operation
-    ? "Create a shipment file, or load the synthetic sample to look around."
-    : documents.length === 0
-      ? "Upload the commercial invoice and packing list. The sample pack is one click away."
-      : evidence === 0
-        ? "Open a document, click Suggest fields, then confirm the values you can see."
-        : "Review the import checks below, then preview and sign the report."
-
+function WorkspaceSidebar({ account, path, onSignOut }: { account: Account; path: string; onSignOut: () => Promise<void> }) {
+  const active = (href: string) => href === "/workspace" ? path === "/workspace" : path.startsWith(href)
   return (
-    <>
-      {error && <p role="alert" className="text-ic-red">{error}</p>}
-
-      <section className={`${panelClass} grid gap-3 border-ic-violet bg-ic-violet-wash`} aria-label="Import desk">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div>
-            <p className="text-sm font-semibold uppercase tracking-wide text-ic-violet">Import desk</p>
-            <h2 className="text-2xl font-bold">{operation ? operation.title : "A clean file for every shipment"}</h2>
-            <p className="mt-1 max-w-2xl text-sm text-ic-muted">
-              {operation ? operation.company : "Keep supplier papers, your evidence, and the final checks together."}
-            </p>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <button type="button" className="rounded-full border border-ic-violet bg-background px-4 py-2 text-sm font-semibold"
-              onClick={() => void loadSample()} disabled={loadingSample || busy}>
-              {loadingSample ? "Building sample…" : "Load sample shipment"}
-            </button>
-            <a className="rounded-full border border-border bg-background px-4 py-2 text-sm font-semibold"
-              href="/samples/README.md" target="_blank" rel="noreferrer">Sample pack</a>
-          </div>
-        </div>
-        <div className="grid gap-3 sm:grid-cols-3">
-          <div className="rounded-lg border border-border bg-background p-3">
-            <p className="text-xs uppercase tracking-wide text-ic-muted">Documents</p>
-            <p className="text-2xl font-bold">{documents.length}</p>
-            <p className="text-sm text-ic-muted">{exporterDocs} supplier · {importerDocs} importer</p>
-          </div>
-          <div className="rounded-lg border border-border bg-background p-3">
-            <p className="text-xs uppercase tracking-wide text-ic-muted">Evidence captured</p>
-            <p className="text-2xl font-bold">{evidence}</p>
-            <p className="text-sm text-ic-muted">Confirmed fields with a source</p>
-          </div>
-          <div className="rounded-lg border border-border bg-background p-3">
-            <p className="text-xs uppercase tracking-wide text-ic-muted">Next step</p>
-            <p className="text-sm">{nextStep}</p>
-          </div>
-        </div>
-        {documents.length > 0 && (
-          <div className="flex flex-wrap gap-2 text-xs">
-            {documents.slice(0, 6).map((item) => (
-              <span key={item.id} className="rounded-full border border-border bg-background px-3 py-1">
-                {item.filename} · {documentTypes[item.document_type as keyof typeof documentTypes] ?? item.document_type}
-              </span>
-            ))}
-          </div>
-        )}
-      </section>
-
-      <div className="grid items-start gap-4 md:grid-cols-2">
-        <form className={panelClass} onSubmit={create}>
-          <h2 className="font-bold">Open a shipment file</h2>
-          <label className="grid gap-1">Shipment or file name<input name="title" required maxLength={160} className={inputClass}
-            placeholder="Spring collection · Casablanca → Marseille" /></label>
-          <label className="grid gap-1">Company<input name="company" required maxLength={160} className={inputClass}
-            placeholder="Your import company" /></label>
-          <button type="submit" className={buttonClass} disabled={busy}>Create shipment file</button>
-        </form>
-        <section className={panelClass} aria-label="Shipment files">
-          <h2 className="font-bold">Your shipment files</h2>
-          {operations.length === 0 && <p className="text-ic-muted">No shipment files yet. Create one or load the synthetic sample.</p>}
-          {operations.map((item) => (
-            <button type="button" key={item.id} aria-pressed={selected === item.id} onClick={() => setSelected(item.id)}
-              className="rounded-lg border border-border px-3 py-2 text-left aria-pressed:border-ic-violet aria-pressed:bg-ic-violet-wash">
-              <span className="block font-semibold">{item.title}</span>
-              <span className="text-sm text-ic-muted">{item.company}</span>
-            </button>
-          ))}
-        </section>
-      </div>
-      {operation && <OperationDocuments key={operation.id} token={token} operation={operation} />}
-    </>
+    <Sidebar collapsible="icon">
+      <SidebarHeader className="px-3 pt-4 pb-2">
+        <Link href="/" className="flex items-center" aria-label="Back to the site">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/brand/logo-horizontal-on-ink.svg" alt="Import Control" className="h-8 w-auto group-data-[collapsible=icon]:hidden" />
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/brand/mark-white.svg" alt="Import Control" className="hidden w-8 group-data-[collapsible=icon]:block" />
+        </Link>
+      </SidebarHeader>
+      <SidebarContent>
+        <SidebarGroup>
+          <SidebarGroupLabel className="text-ic-violet-light">Verification</SidebarGroupLabel>
+          <SidebarGroupContent>
+            <SidebarMenu>
+              {NAV.map((item) => (
+                <SidebarMenuItem key={item.href}>
+                  <SidebarMenuButton isActive={active(item.href)} tooltip={item.label} render={<Link href={item.href} />}>
+                    <item.icon /><span>{item.label}</span>
+                  </SidebarMenuButton>
+                </SidebarMenuItem>
+              ))}
+            </SidebarMenu>
+          </SidebarGroupContent>
+        </SidebarGroup>
+        <SidebarGroup>
+          <SidebarGroupLabel className="text-ic-violet-light">Account</SidebarGroupLabel>
+          <SidebarGroupContent>
+            <SidebarMenu>
+              <SidebarMenuItem>
+                <SidebarMenuButton isActive={active("/workspace/account")} tooltip="My account" render={<Link href="/workspace/account" />}>
+                  <UserRound /><span>My account</span>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
+              {account.admin_tools && (
+                <SidebarMenuItem>
+                  <SidebarMenuButton isActive={active("/workspace/admin")} tooltip="Accounts & access" render={<Link href="/workspace/admin" />}>
+                    <Users /><span>Accounts & access</span>
+                  </SidebarMenuButton>
+                </SidebarMenuItem>
+              )}
+            </SidebarMenu>
+          </SidebarGroupContent>
+        </SidebarGroup>
+      </SidebarContent>
+      <SidebarFooter>
+        <SidebarMenu>
+          <SidebarMenuItem>
+            <DropdownMenu>
+              <DropdownMenuTrigger render={<SidebarMenuButton size="lg" tooltip={account.email} className="data-popup-open:bg-sidebar-accent" />}>
+                <Avatar className="size-8 rounded-md">
+                  <AvatarFallback className="rounded-md bg-ic-violet text-xs font-bold text-white">{initials(account.full_name, account.email)}</AvatarFallback>
+                </Avatar>
+                <span className="grid flex-1 text-left text-sm leading-tight">
+                  <span className="truncate font-semibold">{account.full_name || account.email.split("@")[0]}</span>
+                  <span className="truncate text-xs opacity-70">{account.email}</span>
+                </span>
+                <ChevronsUpDown className="ml-auto size-4" />
+              </DropdownMenuTrigger>
+              <DropdownMenuContent side="top" align="start" className="min-w-56">
+                <DropdownMenuGroup>
+                  <DropdownMenuLabel className="truncate">{account.email}</DropdownMenuLabel>
+                </DropdownMenuGroup>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem render={<Link href="/workspace/account" />}><UserRound />My account</DropdownMenuItem>
+                <DropdownMenuItem render={<Link href="/" />}><ArrowLeft />Back to the site</DropdownMenuItem>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem variant="destructive" onClick={() => void onSignOut()}><LogOut />Sign out</DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </SidebarMenuItem>
+        </SidebarMenu>
+      </SidebarFooter>
+    </Sidebar>
   )
 }

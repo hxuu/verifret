@@ -33,6 +33,7 @@ from pydantic import BaseModel, ConfigDict, field_validator
 
 from ..config import settings
 from .processor import locate_text, ocr_page
+from .redactions import fingerprint as redaction_fingerprint, redact
 from .review_types import (
     DATE_FIELDS, MONEY_FIELDS, WEIGHT_FIELDS, WEIGHT_UNITS, FieldName, Source, parse_decimal,
 )
@@ -124,6 +125,7 @@ class SuggestionResult(BaseModel):
     model: str | None = None
     cached: bool = False
     fallback_reason: str | None = None
+    redacted: int = 0
     suggestions: tuple[Suggestion, ...] = ()
 
 
@@ -592,6 +594,7 @@ def _cache_path(key: str) -> Path:
 
 def suggest_fields(
     preview: dict, original: bytes | None, provider: Provider | None = None,
+    redactions: tuple[str, ...] = (),
 ) -> SuggestionResult:
     provider = provider or server_provider()
     backend = provider.backend.strip().lower()
@@ -600,7 +603,8 @@ def suggest_fields(
 
     material = original if original is not None else json.dumps(preview, sort_keys=True).encode("utf-8")
     key = hashlib.sha256(
-        f"{PROMPT_VERSION}|{provider.fingerprint()}|{hashlib.sha256(material).hexdigest()}".encode("utf-8")
+        f"{PROMPT_VERSION}|{provider.fingerprint()}|{hashlib.sha256(material).hexdigest()}"
+        f"|{redaction_fingerprint(redactions)}".encode("utf-8")
     ).hexdigest()
     cache = _cache_path(key)
     if cache.exists():
@@ -625,13 +629,16 @@ def suggest_fields(
     used = backend
     model = None
     proposals: list[dict]
+    redacted = 0
     if backend in {"codex", "openai", "auto"}:
+        # Only text leaving the API is redacted. Grounding still uses the original.
+        outbound, redacted = redact(text, redactions)
         try:
             if backend == "openai":
-                proposals = _run_openai(text, provider)
+                proposals = _run_openai(outbound, provider)
                 used, model = "openai", provider.model
             else:
-                proposals = _run_codex(text, provider)
+                proposals = _run_codex(outbound, provider)
                 used, model = "codex", provider.model or settings.llm_model
         except BackendError as exc:
             if backend != "auto":
@@ -658,7 +665,7 @@ def suggest_fields(
 
     result = SuggestionResult(
         backend=used, model=model, cached=False, fallback_reason=fallback_reason,
-        suggestions=tuple(grounded),
+        redacted=redacted, suggestions=tuple(grounded),
     )
     try:
         cache.write_text(result.model_dump_json(), encoding="utf-8")

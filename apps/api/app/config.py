@@ -12,6 +12,10 @@ class Settings(BaseSettings):
     reviewed_rule_pack_path: Path | None = None
     supabase_url: str = ""
     supabase_publishable_key: str = ""
+    # Server-side only. Enables admin invitations, account deletion and bans.
+    supabase_service_role_key: str = ""
+    # Public web origin used in invitation and password links. Defaults to the first CORS origin.
+    web_origin: str = ""
     storage_dir: Path = Path("./storage")
     cors_origins: list[str] = ["http://localhost:3000"]
     data_class: str = "synthetic"  # CON-007 / DR-014: synthetic data only in this scope

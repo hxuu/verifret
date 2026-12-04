@@ -2,6 +2,7 @@ import type { Metadata } from "next"
 import localFont from "next/font/local"
 import { Toaster } from "@/components/ui/sonner"
 import { InkFilter } from "@/components/ink-filter"
+import { AuthProvider } from "@/components/auth/auth-provider"
 import "./globals.css"
 
 const archivo = localFont({
@@ -23,7 +24,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html lang="fr" className={`${archivo.variable} h-full antialiased`}>
       <body className="min-h-full bg-background text-foreground">
         <InkFilter />
-        {children}
+        <AuthProvider>{children}</AuthProvider>
         <Toaster position="bottom-center" />
       </body>
     </html>

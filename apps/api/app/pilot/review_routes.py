@@ -80,6 +80,8 @@ def latest_revisions(model, session: Session, operation_id: UUID, document_ids: 
 
 def get_current_document(session: Session, operation_id: UUID, document_id: UUID | str) -> PilotDocument:
     document = get_document(session, operation_id, document_id)
+    if document.archived_at is not None:
+        raise HTTPException(409, "This document is archived. Restore it before adding evidence.")
     newer = session.db.scalar(select(PilotDocument.id).where(
         PilotDocument.workspace_id == session.workspace_id,
         PilotDocument.operation_id == str(operation_id),
@@ -149,7 +151,7 @@ def field_view(row: PilotFieldRevision) -> FieldRevision:
 
 @router.post("/operations/{operation_id}/documents/{document_id}/fields", status_code=201)
 def capture_field(operation_id: UUID, document_id: UUID, data: FieldInput, session: Session) -> FieldRevision:
-    get_operation(session, operation_id, lock=True)
+    get_operation(session, operation_id, lock=True, active=True)
     document = get_current_document(session, operation_id, document_id)
     return add_field_revision(session, document, data)
 
@@ -165,7 +167,7 @@ def list_document_fields(
 
 @router.put("/operations/{operation_id}/fields/{observation_id}")
 def correct_field(operation_id: UUID, observation_id: UUID, data: FieldInput, session: Session) -> FieldRevision:
-    get_operation(session, operation_id, lock=True)
+    get_operation(session, operation_id, lock=True, active=True)
     prior = field_history(session, operation_id, observation_id)[0]
     document = get_current_document(session, operation_id, prior.document_id)
     return add_field_revision(session, document, data, prior)
@@ -226,7 +228,7 @@ def equation_view(row: PilotEquationRevision) -> EquationRevision:
 
 @router.post("/operations/{operation_id}/documents/{document_id}/equations", status_code=201)
 def capture_equation(operation_id: UUID, document_id: UUID, data: EquationInput, session: Session) -> EquationRevision:
-    get_operation(session, operation_id, lock=True)
+    get_operation(session, operation_id, lock=True, active=True)
     document = get_current_document(session, operation_id, document_id)
     return add_equation_revision(session, document, data)
 
@@ -244,7 +246,7 @@ def list_document_equations(
 def correct_equation(
     operation_id: UUID, observation_id: UUID, data: EquationInput, session: Session,
 ) -> EquationRevision:
-    get_operation(session, operation_id, lock=True)
+    get_operation(session, operation_id, lock=True, active=True)
     prior = session.db.scalar(revision_query(PilotEquationRevision, session, operation_id).where(
         PilotEquationRevision.observation_id == str(observation_id),
     ).order_by(PilotEquationRevision.revision.desc()).limit(1))
@@ -257,6 +259,7 @@ def correct_equation(
 def current_documents(session: Session, operation_id: UUID | str) -> list[PilotDocument]:
     all_documents = session.db.scalars(select(PilotDocument).where(
         PilotDocument.workspace_id == session.workspace_id, PilotDocument.operation_id == str(operation_id),
+        PilotDocument.archived_at.is_(None),
     ).order_by(PilotDocument.series_id, PilotDocument.version.desc()))
     current = {}
     for document in all_documents:
@@ -281,7 +284,7 @@ def read_current_inputs(operation_id: UUID, session: Session, response: Response
 
 @router.post("/operations/{operation_id}/runs", status_code=201)
 def create_run(operation_id: UUID, session: Session, response: Response) -> RunView:
-    get_operation(session, operation_id, lock=True)
+    get_operation(session, operation_id, lock=True, active=True)
     snapshot = load_snapshot(session, operation_id)
     findings = evaluate_snapshot(snapshot)
     run = PilotRun(

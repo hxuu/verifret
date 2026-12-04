@@ -27,6 +27,7 @@ type SuggestionResult = {
   model: string | null
   cached: boolean
   fallback_reason: string | null
+  redacted?: number
   suggestions: FieldSuggestion[]
 }
 
@@ -53,9 +54,10 @@ export function DocumentObservations({
       const result = await api<SuggestionResult>(token, `${documentPath}/suggestions`, { method: "POST" })
       setSuggestions(result.suggestions)
       const source = result.backend === "stub" ? "quick reader" : `model ${result.model ?? result.backend}`
-      setSuggestMeta(result.suggestions.length
+      setSuggestMeta((result.suggestions.length
         ? `${result.suggestions.length} suggestion${result.suggestions.length === 1 ? "" : "s"} from ${source}${result.cached ? " (cached)" : ""}. Check each quote before you save.`
         : `The ${source} found no grounded fields. You can still mark the page yourself.`)
+        + (result.redacted ? ` ${result.redacted} sensitive term${result.redacted === 1 ? " was" : "s were"} hidden from the model.` : ""))
     } catch (failure) {
       setError((failure as Error).message)
     } finally {
@@ -103,7 +105,7 @@ export function DocumentObservations({
     <h4 className="text-lg font-bold">Source evidence</h4>
     {error && <p role="alert" className="text-ic-red">{error}</p>}
     {!readOnly && <>
-      <section className="grid gap-2 rounded-lg border border-border bg-background p-3" aria-label="Field suggestions">
+      <section className="grid gap-2 rounded-[var(--radius)] border border-border bg-background p-3" aria-label="Field suggestions">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <p className="font-semibold">Find fields for me</p>
@@ -152,7 +154,7 @@ export function DocumentObservations({
           revision={equationRevision} snapshot={snapshot} onSaved={equationSaved} onCancel={() => setEquationRevision(undefined)} />}
     </>}
     {fieldsForDocument.length > 0 && <ul className="grid gap-2" aria-label="Saved field evidence">
-      {fieldsForDocument.map((item) => <li key={item.id} className="grid gap-1 rounded-lg border border-border p-3 text-sm">
+      {fieldsForDocument.map((item) => <li key={item.id} className="grid gap-1 rounded-[var(--radius)] border border-border p-3 text-sm">
         <p className="font-semibold">{fields[item.field]} · {item.scope} · {reviewStatuses[item.status]}</p>
         <p>{sourceLabel(item.source)} · Revision {item.revision}</p>
         {item.original_reading !== null && <p>Original reading · {item.original_reading}</p>}
@@ -168,7 +170,7 @@ export function DocumentObservations({
         </div>
       </li>)}
     </ul>}
-    {history.length > 0 && <section aria-label="Field revision history" className="grid gap-2 rounded-lg bg-background p-3 text-sm">
+    {history.length > 0 && <section aria-label="Field revision history" className="grid gap-2 rounded-[var(--radius)] bg-background p-3 text-sm">
       <button type="button" className="justify-self-start underline" onClick={() => setHistory([])}>Close history</button>
       {history.map((item) => <p key={item.id}>
         Revision {item.revision} · {reviewStatuses[item.status]} · {item.entered_value} {item.entered_unit}
@@ -176,7 +178,7 @@ export function DocumentObservations({
       </p>)}
     </section>}
     {equations.length > 0 && <ul className="grid gap-2" aria-label="Saved document equations">
-      {equations.map((item) => <li key={item.id} className="grid gap-1 rounded-lg border border-border p-3 text-sm">
+      {equations.map((item) => <li key={item.id} className="grid gap-1 rounded-[var(--radius)] border border-border p-3 text-sm">
         <p className="font-semibold">{item.key} · {reviewStatuses[item.status]}</p>
         <p>{item.expression}</p>
         <p>{sourceLabel(item.source)} · Revision {item.revision}</p>
@@ -258,7 +260,7 @@ function FieldForm({ operationPath, document, token, source, revision, prefill, 
     }
   }
 
-  return <form onSubmit={save} className="grid gap-3 rounded-lg bg-background p-4" aria-label="Field evidence form">
+  return <form onSubmit={save} className="grid gap-3 rounded-[var(--radius)] bg-background p-4" aria-label="Field evidence form">
     <Location source={pinned} onSource={onSource} pinned={!!revision} />
     <div className="grid gap-3 sm:grid-cols-2">
       <label className="grid gap-1">Field
@@ -358,7 +360,7 @@ function EquationForm({ operationPath, document, token, source, revision, snapsh
     }
   }
 
-  return <form onSubmit={save} className="grid gap-3 rounded-lg bg-background p-4" aria-label="Document equation form">
+  return <form onSubmit={save} className="grid gap-3 rounded-[var(--radius)] bg-background p-4" aria-label="Document equation form">
     <Location source={pinned} onSource={onSource} pinned={!!revision} />
     <div className="grid gap-3 sm:grid-cols-2">
       <label className="grid gap-1">Equation key

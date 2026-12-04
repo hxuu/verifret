@@ -127,7 +127,7 @@ export function VerificationReport({ token, path }: { token: string; path: strin
     {error && <p role="alert" className="text-ic-red">{error}</p>}
     {preview && selected && <>
       <iframe title="Verification report PDF preview" ref={frame}
-        className="h-[65vh] w-full rounded-lg border border-border" />
+        className="h-[65vh] w-full rounded-[var(--radius)] border border-border" />
       {selected.approval ? <div className="grid gap-2">
         <p role="status">Approved {new Date(selected.approval.approved_at).toLocaleString()}</p>
         <button type="button" className={reviewClasses.button} disabled={busy} onClick={() => void download()}>

@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session
 from ..config import settings
 from ..db import get_db
 from ..guard import require
-from .models import PilotWorkspace
+from .models import PilotProfile, PilotWorkspace
 
 
 @dataclass(frozen=True)
@@ -24,6 +24,12 @@ class PilotSession:
     assurance: str
     db: Session
     token: str
+    role: str = "reviewer"
+    email: str = ""
+
+    @property
+    def is_admin(self) -> bool:
+        return self.role == "admin"
 
 
 bearer = HTTPBearer(auto_error=False)
@@ -79,7 +85,13 @@ def get_pilot_session(
     with db.begin():
         db.execute(text("SET LOCAL ROLE verifret_runtime"))
         db.execute(text("SELECT set_config('request.jwt.claim.sub', :subject, true)"), {"subject": reviewer_id})
+        profile = db.scalar(select(PilotProfile).where(PilotProfile.user_id == reviewer_id))
+        if profile is not None and profile.status != "active":
+            raise HTTPException(403, "This account is suspended. Contact your administrator.")
         workspace_id = db.scalar(select(PilotWorkspace.id).where(PilotWorkspace.reviewer_id == reviewer_id))
         if not workspace_id:
             raise HTTPException(403, "A pilot invitation and workspace are required")
-        yield PilotSession(reviewer_id, workspace_id, assurance, db, token)
+        yield PilotSession(
+            reviewer_id, workspace_id, assurance, db, token,
+            role=profile.role if profile else "reviewer", email=profile.email if profile else "",
+        )

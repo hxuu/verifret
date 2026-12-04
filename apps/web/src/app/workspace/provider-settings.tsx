@@ -163,7 +163,7 @@ export function ExtractionSettings({ token }: { token: string }) {
       </div>
 
       {view && (
-        <div className="grid gap-1 rounded-lg bg-ic-tint p-3 text-sm">
+        <div className="grid gap-1 rounded-[var(--radius)] bg-ic-tint p-3 text-sm">
           <p><strong>In use:</strong> {view.effective_backend}{view.effective_model ? ` · ${view.effective_model}` : ""}</p>
           {view.source === "workspace" && view.hint && <p className="text-ic-muted">Credential: {view.hint}</p>}
           {view.source === "server" && !view.server_ready && <p className="text-ic-muted">
@@ -177,7 +177,7 @@ export function ExtractionSettings({ token }: { token: string }) {
         <fieldset className="grid gap-2">
           <legend className="sr-only">Reader</legend>
           {modes.map((mode) => (
-            <label key={mode.key} className={`grid cursor-pointer gap-1 rounded-lg border p-3 ${
+            <label key={mode.key} className={`grid cursor-pointer gap-1 rounded-[var(--radius)] border p-3 ${
               backend === mode.key ? "border-ic-violet bg-ic-violet-wash" : "border-border"
             }`}>
               <span className="flex items-center gap-2 font-semibold">
@@ -191,7 +191,7 @@ export function ExtractionSettings({ token }: { token: string }) {
         </fieldset>
 
         {backend === "codex" && (
-          <div className="grid gap-3 rounded-lg border border-border p-3">
+          <div className="grid gap-3 rounded-[var(--radius)] border border-border p-3">
             <label className="grid gap-1">Codex auth file
               <textarea value={authJson} onChange={(event) => setAuthJson(event.target.value)}
                 className={`${input} min-h-28 font-mono text-xs`} spellCheck={false}
@@ -209,7 +209,7 @@ export function ExtractionSettings({ token }: { token: string }) {
         )}
 
         {backend === "openai" && (
-          <div className="grid gap-3 rounded-lg border border-border p-3 sm:grid-cols-2">
+          <div className="grid gap-3 rounded-[var(--radius)] border border-border p-3 sm:grid-cols-2">
             <label className="grid gap-1 sm:col-span-2">Base URL
               <input value={baseUrl} onChange={(event) => setBaseUrl(event.target.value)} className={input}
                 placeholder="https://openrouter.ai/api/v1" inputMode="url" />
@@ -233,7 +233,7 @@ export function ExtractionSettings({ token }: { token: string }) {
         {notice && <p role="status" className="text-ic-blue-text">{notice}</p>}
 
         {test && (
-          <div className="grid gap-1 rounded-lg border border-ic-violet bg-ic-violet-wash p-3 text-sm">
+          <div className="grid gap-1 rounded-[var(--radius)] border border-ic-violet bg-ic-violet-wash p-3 text-sm">
             <p><strong>Reader answered:</strong> {test.backend}{test.model ? ` · ${test.model}` : ""}</p>
             {test.suggestions.length > 0
               ? <ul className="grid gap-1 text-ic-muted">

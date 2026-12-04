@@ -359,7 +359,7 @@ export function PilotLab({ token }: { token: string }) {
       <ul className="grid gap-3">
         {tests.map((test) => {
           const result = results[test.key]
-          return <li key={test.key} className="grid gap-2 rounded-lg border border-border bg-card p-3">
+          return <li key={test.key} className="grid gap-2 rounded-[var(--radius)] border border-border bg-card p-3">
             <div className="flex flex-wrap items-start justify-between gap-2">
               <div>
                 <p className="font-semibold">{test.title}</p>

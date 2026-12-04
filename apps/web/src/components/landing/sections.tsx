@@ -7,6 +7,7 @@ import { buttonVariants } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card"
 import { cn } from "@/lib/utils"
 import { site } from "@/content/site"
+import { AccountLinks } from "@/components/landing/account-links"
 
 const nf = new Intl.NumberFormat("fr-FR")
 
@@ -24,7 +25,7 @@ export function Header() {
               {n.label}
             </a>
           ))}
-          <Link href="/workspace" className={cn(buttonVariants({ variant: "outline" }), "h-10 px-4 font-semibold")}>Espace de vérification</Link>
+          <AccountLinks />
           <Link href="/demo" className={cn(buttonVariants(), "h-10 px-4 font-semibold")}>Ouvrir la démo</Link>
         </nav>
       </div>

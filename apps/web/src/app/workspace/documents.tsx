@@ -1,7 +1,15 @@
 "use client"
 
-import { useEffect, useRef, useState, type FormEvent, type PointerEvent } from "react"
+import { useCallback, useEffect, useRef, useState, type FormEvent, type PointerEvent } from "react"
+import { useDropzone, type FileRejection } from "react-dropzone"
+import {
+  Archive, ArchiveRestore, Download, FileSpreadsheet, FileText, ImageIcon, Loader2, RefreshCcw, UploadCloud, X,
+} from "lucide-react"
+import { toast } from "sonner"
+import { Switch } from "@/components/ui/switch"
+import { cn } from "@/lib/utils"
 import { api, apiBlob, type IntakeDocument, type Operation } from "./client"
+import { Confirm, Empty, Panel, ui } from "./ui"
 import { DocumentObservations } from "./observations"
 import { pageSource, reviewClasses, type Box, type Snapshot, type Source } from "./review-client"
 import { VerificationResults } from "./review-results"
@@ -20,22 +28,27 @@ function documentTitle(document: IntakeDocument) {
   return documentTypes[document.document_type as keyof typeof documentTypes] ?? document.document_type
 }
 
-export function OperationDocuments({ token, operation }: { token: string; operation: Operation }) {
+export function OperationDocuments({ token, operation, onChanged }: {
+  token: string; operation: Operation; onChanged?: () => void
+}) {
   const [documents, setDocuments] = useState<IntakeDocument[]>([])
+  const [loaded, setLoaded] = useState(false)
   const [selected, setSelected] = useState("")
   const [error, setError] = useState("")
   const [replacement, setReplacement] = useState<IntakeDocument | null>(null)
+  const [showArchived, setShowArchived] = useState(false)
   const operationPath = `/operations/${operation.id}`
   const path = `${operationPath}/documents`
   const [source, setSource] = useState<Source | null>(null)
   const [snapshot, setSnapshot] = useState<Snapshot>()
   const [inputChange, setInputChange] = useState(0)
   const preview = useRef<HTMLElement>(null)
+  const archivedFile = !!operation.archived_at
 
   useEffect(() => {
     const controller = new AbortController()
     void api<IntakeDocument[]>(token, path, { signal: controller.signal })
-      .then(setDocuments)
+      .then((next) => { setDocuments(next); setLoaded(true) })
       .catch((failure: Error) => { if (!controller.signal.aborted) setError(failure.message) })
     return () => controller.abort()
   }, [path, token])
@@ -50,6 +63,7 @@ export function OperationDocuments({ token, operation }: { token: string; operat
 
   function revised() {
     setInputChange((previous) => previous + 1)
+    onChanged?.()
   }
 
   function selectDocument(document: IntakeDocument, location?: Source) {
@@ -61,7 +75,7 @@ export function OperationDocuments({ token, operation }: { token: string; operat
     const item = documents.find((entry) => entry.id === documentId)
     if (!item) return
     selectDocument(item, location)
-    requestAnimationFrame(() => preview.current?.scrollIntoView({ block: "start" }))
+    requestAnimationFrame(() => preview.current?.scrollIntoView({ block: "start", behavior: "smooth" }))
   }
 
   function uploaded(document: IntakeDocument) {
@@ -69,53 +83,149 @@ export function OperationDocuments({ token, operation }: { token: string; operat
     selectDocument(document)
     setReplacement(null)
     revised()
+    toast.success(`${document.filename} uploaded`, { description: `${documentTitle(document)} · v${document.version}` })
   }
 
+  async function setArchived(document: IntakeDocument, archived: boolean) {
+    try {
+      const versions = await api<IntakeDocument[]>(token, `${path}/${document.id}/${archived ? "archive" : "restore"}`, { method: "POST" })
+      const byId = new Map(versions.map((item) => [item.id, item]))
+      setDocuments((current) => current.map((item) => byId.get(item.id) ?? item))
+      if (archived && versions.some((item) => item.id === selected) && !showArchived) setSelected("")
+      if (replacement && versions.some((item) => item.id === replacement.id)) setReplacement(null)
+      revised()
+      toast.success(archived ? "Document withdrawn" : "Document restored")
+    } catch (failure) {
+      toast.error((failure as Error).message)
+    }
+  }
+
+  async function download(document: IntakeDocument) {
+    try {
+      const blob = await apiBlob(token, `${path}/${document.id}/original`)
+      const url = URL.createObjectURL(blob)
+      const link = window.document.createElement("a")
+      link.href = url
+      link.download = document.filename
+      link.click()
+      setTimeout(() => URL.revokeObjectURL(url), 1000)
+    } catch (failure) {
+      toast.error((failure as Error).message)
+    }
+  }
+
+  const visible = documents.filter((item) => showArchived || !item.archived_at)
   const document = documents.find((item) => item.id === selected)
-  const isCurrent = document && !documents.some((item) => item.series_id === document.series_id && item.version > document.version)
+  const isCurrent = document && !document.archived_at
+    && !documents.some((item) => item.series_id === document.series_id && item.version > document.version)
+  const archivedCount = documents.filter((item) => item.archived_at).length
+
   return (
-    <section className="grid gap-4">
-      <h2 className="text-2xl font-bold">{operation.title} <span className="text-base font-normal text-ic-muted">{operation.company}</span></h2>
-      {error && <p role="alert" className="text-ic-red">{error}</p>}
-      <div className="grid items-start gap-4 md:grid-cols-2">
-        <UploadForm key={replacement?.id ?? "new"} token={token} path={path}
-          replacement={replacement} onUploaded={uploaded} onCancel={() => setReplacement(null)} />
-        <section className={panelClass} aria-label="Operation documents">
-          {(["exporter", "importer"] as const).map((origin) => (
-            <div key={origin} className="grid gap-2">
-              <h3 className="font-bold capitalize">{origin} documents</h3>
-              {documents.filter((item) => item.origin === origin).map((item) => (
-                <button type="button" key={item.id} aria-pressed={selected === item.id}
-                  onClick={() => selectDocument(item)}
-                  className="overflow-hidden break-words rounded-lg border border-border px-3 py-2 text-left aria-pressed:border-ic-violet aria-pressed:bg-ic-violet-wash">
-                  <span className="block font-semibold">{item.filename}</span>
-                  <span className="text-sm text-ic-muted">
-                    {documentTitle(item)} · {item.status ? `${item.status} · ` : ""}v{item.version}
-                  </span>
-                </button>
-              ))}
-              {!documents.some((item) => item.origin === origin) && <p className="text-sm text-ic-muted">No documents uploaded.</p>}
-            </div>
-          ))}
-        </section>
+    <section className="grid min-w-0 grid-cols-1 gap-6">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <p className="font-wide text-xs font-bold tracking-[.16em] text-ic-blue-text uppercase">Shipment file</p>
+          <h2 className="font-semi text-2xl font-bold">{operation.title}</h2>
+          <p className="text-sm text-ic-muted">{operation.company}</p>
+        </div>
+      </div>
+      {error && <p role="alert" className="rounded-[var(--radius)] border border-ic-red/30 bg-ic-red-wash px-4 py-3 text-sm text-ic-red">{error}</p>}
+      <div className="grid grid-cols-1 items-start gap-6 2xl:grid-cols-2">
+        {archivedFile ? (
+          <Panel title="Uploads are paused" description="Restore the shipment file to add or replace documents.">
+            <Empty icon={<Archive className="size-5" />} title="Archived file">Everything here stays readable.</Empty>
+          </Panel>
+        ) : (
+          <UploadForm key={replacement?.id ?? "new"} token={token} path={path}
+            replacement={replacement} onUploaded={uploaded} onCancel={() => setReplacement(null)} />
+        )}
+        <Panel title="Documents" delay={0.1} description={`${documents.length - archivedCount} active${archivedCount ? ` · ${archivedCount} withdrawn` : ""}`}
+          actions={archivedCount > 0 && <label className="flex items-center gap-2 text-xs font-medium text-ic-muted">Withdrawn<Switch checked={showArchived} onCheckedChange={setShowArchived} /></label>}>
+          <section aria-label="Operation documents" className="grid gap-5">
+            {!loaded && !error && <p role="status" className="flex items-center gap-2 text-sm text-ic-muted"><Loader2 className="size-4 animate-spin" />Loading documents…</p>}
+            {(["exporter", "importer"] as const).map((origin) => (
+              <div key={origin} className="grid gap-2">
+                <h3 className="text-xs font-bold tracking-wide text-ic-muted uppercase">{origin === "exporter" ? "Supplier (exporter)" : "Importer"} documents</h3>
+                {visible.filter((item) => item.origin === origin).map((item) => (
+                  <div key={item.id} className={cn("group flex items-stretch rounded-[var(--radius)] border transition",
+                    selected === item.id ? "border-ic-violet bg-ic-violet-wash" : "border-border bg-white hover:border-ic-ink/30",
+                    item.archived_at && "opacity-60")}>
+                    <button type="button" aria-pressed={selected === item.id} onClick={() => selectDocument(item)}
+                      className="flex min-w-0 flex-1 items-center gap-3 px-3 py-2.5 text-left">
+                      <FormatIcon format={item.format} />
+                      <span className="min-w-0">
+                        <span className="block truncate font-semibold">{item.filename}</span>
+                        <span className="text-sm text-ic-muted">
+                          {documentTitle(item)} · {item.status ? `${item.status} · ` : ""}v{item.version}
+                          {item.archived_at && " · withdrawn"}
+                        </span>
+                      </span>
+                    </button>
+                    <div className="flex items-center gap-0.5 pr-1.5">
+                      <button type="button" className={ui.ghost} aria-label={`Download ${item.filename}`} title="Download original"
+                        onClick={() => void download(item)}><Download className="size-3.5" /></button>
+                      {!archivedFile && (item.archived_at ? (
+                        <button type="button" className={ui.ghost} aria-label={`Restore ${item.filename}`} title="Restore"
+                          onClick={() => void setArchived(item, false)}><ArchiveRestore className="size-3.5" /></button>
+                      ) : (
+                        <Confirm trigger={<Archive className="size-3.5" />} ariaLabel={`Withdraw ${item.filename}`} tone="primary"
+                          title={`Withdraw ${item.filename}?`} confirmLabel="Withdraw"
+                          description="Every version of this document leaves the current checks. Past runs and signed reports keep their snapshot, and you can restore it."
+                          onConfirm={() => setArchived(item, true)} />
+                      ))}
+                    </div>
+                  </div>
+                ))}
+                {loaded && !visible.some((item) => item.origin === origin) && <p className="text-sm text-ic-muted">No documents uploaded.</p>}
+              </div>
+            ))}
+          </section>
+        </Panel>
       </div>
       {document && (
-        <section ref={preview} className={panelClass}>
+        <section ref={preview} className={cn(ui.card, "grid scroll-mt-20 gap-4 p-5 sm:p-6")}>
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="break-all font-bold">Preview · {document.filename} · v{document.version}</h3>
-            {isCurrent && !replacement && <button type="button" className="underline"
-              onClick={() => setReplacement(document)}>Replace document</button>}
+            <h3 className="font-semi break-all text-lg font-bold">Preview · {document.filename} · v{document.version}</h3>
+            <div className="flex flex-wrap gap-2">
+              <button type="button" className={ui.secondary} onClick={() => void download(document)}><Download className="size-4" />Original</button>
+              {isCurrent && !replacement && !archivedFile && <button type="button" className={ui.secondary}
+                onClick={() => setReplacement(document)}><RefreshCcw className="size-4" />Replace document</button>}
+            </div>
           </div>
-          <div key={document.id} className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+          <div key={document.id} className="grid grid-cols-1 gap-6 2xl:grid-cols-2">
             <DocumentPreview token={token} path={path} document={document} source={source} onSource={setSource} />
             <DocumentObservations token={token} operationPath={operationPath} document={document}
-              source={source} onSource={setSource} snapshot={snapshot} readOnly={!isCurrent} onSaved={revised} />
+              source={source} onSource={setSource} snapshot={snapshot} readOnly={!isCurrent || archivedFile} onSaved={revised} />
           </div>
         </section>
       )}
       <VerificationResults token={token} operationPath={operationPath} onEvidence={showEvidence} />
     </section>
   )
+}
+
+function FormatIcon({ format }: { format: IntakeDocument["format"] }) {
+  const Icon = format === "xlsx" ? FileSpreadsheet : format === "pdf" ? FileText : ImageIcon
+  return <span className={cn("grid size-9 shrink-0 place-items-center rounded-md",
+    format === "xlsx" ? "bg-ic-tint text-ic-blue-text" : format === "pdf" ? "bg-ic-red-wash text-ic-red" : "bg-ic-ochre-wash text-ic-ochre-text")}>
+    <Icon className="size-4" /></span>
+}
+
+const ACCEPT = {
+  "application/pdf": [".pdf"],
+  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": [".xlsx"],
+  "image/jpeg": [".jpg", ".jpeg"],
+  "image/png": [".png"],
+}
+const MAX_BYTES = 10 * 1024 * 1024
+
+function guessType(name: string): keyof typeof documentTypes {
+  const lower = name.toLowerCase()
+  if (/(packing|colisage)/.test(lower)) return "packing_list"
+  if (/(invoice|facture)/.test(lower)) return "commercial_invoice"
+  if (/(lading|connaissement|\bbl\b|b\/l)/.test(lower)) return "bill_of_lading"
+  if (/domicil/.test(lower)) return "domiciliation"
+  return "other"
 }
 
 function UploadForm({ token, path, replacement, onUploaded, onCancel }: {
@@ -127,23 +237,41 @@ function UploadForm({ token, path, replacement, onUploaded, onCancel }: {
 }) {
   const [error, setError] = useState("")
   const [busy, setBusy] = useState(false)
+  const [file, setFile] = useState<File | null>(null)
   const [documentType, setDocumentType] = useState(replacement?.document_type ?? "domiciliation")
+  const [typeTouched, setTypeTouched] = useState(false)
+
+  const onDrop = useCallback((accepted: File[], rejected: FileRejection[]) => {
+    setError("")
+    if (rejected.length) {
+      const code = rejected[0].errors[0]?.code
+      setError(code === "file-too-large" ? "Files must be 10 MB or smaller."
+        : code === "file-invalid-type" ? "Use a PDF, XLSX, JPEG or PNG file." : "Drop one file at a time.")
+      return
+    }
+    const next = accepted[0]
+    if (!next) return
+    setFile(next)
+    if (!replacement && !typeTouched) setDocumentType(guessType(next.name))
+  }, [replacement, typeTouched])
+
+  const { getRootProps, getInputProps, isDragActive } = useDropzone({
+    onDrop, accept: ACCEPT, maxSize: MAX_BYTES, multiple: false, noClick: false,
+  })
 
   async function upload(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const form = event.currentTarget
     const data = new FormData(form)
-    const file = data.get("file")
-    if (!(file instanceof File) || !file.size) return
-    if (file.size > 10 * 1024 * 1024) {
-      setError("Files must be 10 MB or smaller.")
-      return
-    }
+    const chosen = file
+    if (!chosen || !chosen.size) return setError("Choose a file to upload.")
+    if (chosen.size > MAX_BYTES) return setError("Files must be 10 MB or smaller.")
+    if (documentType === "bill_of_lading" && !data.get("status")) return setError("Choose draft or final for a bill of lading.")
     setBusy(true)
     setError("")
     try {
       const metadata = {
-        filename: file.name,
+        filename: chosen.name,
         origin: replacement?.origin ?? data.get("origin"),
         document_type: documentType,
         status: data.get("status") || null,
@@ -151,13 +279,15 @@ function UploadForm({ token, path, replacement, onUploaded, onCancel }: {
       }
       const uploaded = await api<IntakeDocument>(token, path, {
         method: "POST",
-        body: file,
+        body: chosen,
         headers: {
           "Content-Type": "application/octet-stream",
           "X-Document-Metadata": encodeURIComponent(JSON.stringify(metadata)),
         },
       })
       form.reset()
+      setFile(null)
+      setTypeTouched(false)
       setDocumentType("domiciliation")
       onUploaded(uploaded)
     } catch (failure) {
@@ -168,34 +298,52 @@ function UploadForm({ token, path, replacement, onUploaded, onCancel }: {
   }
 
   return (
-    <form className={panelClass} onSubmit={upload}>
-      <h3 className="font-bold">{replacement ? `Replace ${replacement.filename}` : "Upload a document"}</h3>
-      <label className="grid gap-1">Origin
-        <select name="origin" defaultValue={replacement?.origin ?? "exporter"} disabled={!!replacement} className={inputClass}>
-          <option value="exporter">Exporter</option>
-          <option value="importer">Importer</option>
-        </select>
-      </label>
-      <label className="grid gap-1">Document type
-        <select name="document_type" value={documentType} disabled={!!replacement} className={inputClass}
-          onChange={(event) => setDocumentType(event.target.value)}>
-          {Object.entries(documentTypes).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
-        </select>
-      </label>
-      <label className="grid gap-1">Status
-        <select name="status" defaultValue={replacement?.status ?? ""} required={documentType === "bill_of_lading"} className={inputClass}>
-          <option value="">Not applicable</option>
-          <option value="draft">Draft</option>
-          <option value="final">Final</option>
-        </select>
-      </label>
-      <label className="grid gap-1">Document file
-        <input name="file" type="file" required accept=".pdf,.xlsx,.jpg,.jpeg,.png" className={inputClass} />
-      </label>
-      {error && <p role="alert" className="text-ic-red">{error}</p>}
-      <div className="flex flex-wrap items-center gap-4">
-        <button type="submit" className={buttonClass} disabled={busy}>{busy ? "Processing…" : "Upload document"}</button>
-        {replacement && <button type="button" onClick={onCancel} className="underline">Cancel replacement</button>}
+    <form className={cn(ui.card, "grid gap-4 p-5 sm:p-6")} onSubmit={upload}>
+      <div>
+        <h3 className="font-semi text-lg font-bold">{replacement ? `Replace ${replacement.filename}` : "Upload a document"}</h3>
+        <p className="text-sm text-ic-muted">{replacement ? "The new file becomes the next version. Evidence on older versions stays in the history." : "PDF, XLSX, JPEG or PNG, up to 10 MB."}</p>
+      </div>
+      <div {...getRootProps({
+        className: cn("relative grid cursor-pointer place-items-center gap-2 rounded-[var(--radius)] border-2 border-dashed px-4 py-7 text-center transition",
+          isDragActive ? "scale-[1.01] border-ic-violet bg-ic-violet-wash" : file ? "border-ic-blue/50 bg-ic-tint" : "border-ic-ink/20 bg-ic-paper hover:border-ic-violet/60"),
+      })}>
+        <input {...getInputProps({ name: "file", "aria-label": "Document file" })} />
+        <UploadCloud className={cn("size-8 transition", isDragActive ? "text-ic-violet" : "text-ic-muted")} aria-hidden />
+        {file ? (
+          <p className="text-sm"><span className="font-semibold">{file.name}</span> <span className="text-ic-muted">· {(file.size / 1024).toFixed(0)} KB</span></p>
+        ) : (
+          <p className="text-sm text-ic-muted"><span className="font-semibold text-ic-ink">Drop a file here</span> or click to browse</p>
+        )}
+        {file && <button type="button" className={cn(ui.ghost, "absolute top-2 right-2")} aria-label="Remove file"
+          onClick={(event) => { event.stopPropagation(); setFile(null) }}><X className="size-4" /></button>}
+      </div>
+      <div className="grid gap-3 sm:grid-cols-3">
+        <label className="grid gap-1.5 text-sm font-medium">Origin
+          <select name="origin" defaultValue={replacement?.origin ?? "exporter"} disabled={!!replacement} className={ui.input}>
+            <option value="exporter">Exporter</option>
+            <option value="importer">Importer</option>
+          </select>
+        </label>
+        <label className="grid gap-1.5 text-sm font-medium">Document type
+          <select name="document_type" value={documentType} disabled={!!replacement} className={ui.input}
+            onChange={(event) => { setTypeTouched(true); setDocumentType(event.target.value) }}>
+            {Object.entries(documentTypes).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+          </select>
+        </label>
+        <label className="grid gap-1.5 text-sm font-medium">Status
+          <select name="status" defaultValue={replacement?.status ?? ""} required={documentType === "bill_of_lading"} className={ui.input}>
+            <option value="">Not applicable</option>
+            <option value="draft">Draft</option>
+            <option value="final">Final</option>
+          </select>
+        </label>
+      </div>
+      {error && <p role="alert" className="text-sm text-ic-red">{error}</p>}
+      <div className="flex flex-wrap items-center gap-3">
+        <button type="submit" className={ui.primary} disabled={busy || !file}>
+          {busy ? <Loader2 className="size-4 animate-spin" /> : <UploadCloud className="size-4" />}{busy ? "Processing…" : "Upload document"}
+        </button>
+        {replacement && <button type="button" onClick={onCancel} className={ui.secondary}>Cancel replacement</button>}
       </div>
     </form>
   )

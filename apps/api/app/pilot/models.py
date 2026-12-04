@@ -39,6 +39,7 @@ class PilotOperation(PilotBase):
     title: Mapped[str] = mapped_column(String(160))
     company: Mapped[str] = mapped_column(String(160))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
+    archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=None)
 
 
 class PilotDocument(PilotBase):
@@ -62,4 +63,29 @@ class PilotDocument(PilotBase):
     format: Mapped[str] = mapped_column(String(4))
     digest: Mapped[str] = mapped_column(String(64))
     preview: Mapped[dict] = mapped_column(JSON)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
+    archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=None)
+
+
+class PilotProfile(PilotBase):
+    __tablename__ = "profiles"
+    __table_args__ = {"schema": PILOT_SCHEMA}
+
+    user_id: Mapped[str] = mapped_column(Uuid(as_uuid=False), primary_key=True)
+    email: Mapped[str] = mapped_column(String(320), default="")
+    full_name: Mapped[str] = mapped_column(String(120), default="")
+    company: Mapped[str] = mapped_column(String(160), default="")
+    role: Mapped[str] = mapped_column(String(8), default="reviewer")
+    status: Mapped[str] = mapped_column(String(9), default="active")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, onupdate=utc_now)
+
+
+class PilotRedactionTerm(PilotBase):
+    __tablename__ = "redaction_terms"
+    __table_args__ = {"schema": PILOT_SCHEMA}
+
+    id: Mapped[str] = mapped_column(Uuid(as_uuid=False), primary_key=True, default=new_id)
+    workspace_id: Mapped[str] = mapped_column(Uuid(as_uuid=False), index=True)
+    term: Mapped[str] = mapped_column(String(120))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)

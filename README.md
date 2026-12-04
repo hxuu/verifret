@@ -31,7 +31,7 @@ With PostgreSQL instead of SQLite: `docker compose up -d` at the root, then `cp 
 
 ## Private verification pilot
 
-Invited reviewers use `/workspace` to verify synthetic sea-import documents and approve a PDF with MFA. The workspace supports PDF, XLSX, JPEG, and PNG. [Pilot setup](docs/pilot-setup.md) · [Acceptance results](docs/pilot-acceptance.md)
+Reviewers create an account at `/signup` (or accept an invitation), sign in at `/login`, and use `/workspace` to verify synthetic sea-import documents and approve a PDF with MFA. Administrators manage accounts under **Accounts & access**. **Sensitive terms** lists words that are replaced with `[REDACTED]` before any text reaches an external AI reader. The workspace supports PDF, XLSX, JPEG, and PNG. [Pilot setup](docs/pilot-setup.md) · [Acceptance results](docs/pilot-acceptance.md)
 
 ## Private rule authoring and local reconciliation
 
