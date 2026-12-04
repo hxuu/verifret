@@ -24,3 +24,39 @@ Set `IC_SUPABASE_URL` and `IC_SUPABASE_PUBLISHABLE_KEY` for the API. Set `IC_DAT
 The API verifies each bearer token through Supabase Auth. It uses `verifret_runtime` for database access and the reviewer's bearer token for the private originals bucket.
 
 Run the API on Linux with Bubblewrap and unprivileged user namespaces enabled. The parser requires its own network namespace and fails closed when isolation is unavailable. Turn off API HTTP access logging with `uvicorn app.main:app --no-access-log` and omit request bodies and headers from ingress and tracing logs.
+
+## Local browser acceptance
+
+Run the opt-in browser tests against a disposable Supabase stack. The suite creates two synthetic invitations and exercises sign-in, PDF intake and safe previews, upload handling, and isolation through the web app, API, database role, and Storage.
+
+Install the Supabase CLI and Docker. Start the local stack from the repository root using `supabase start`. It applies the migrations and starts Supabase on port 55321 and Postgres on port 55322.
+
+In separate Bash terminals at the repository root, source the local configuration and start the API and web application.
+
+```bash
+source apps/api/acceptance/local_env.sh
+cd apps/api
+python -m venv .venv
+source .venv/bin/activate
+pip install -r requirements-acceptance.txt
+python -m uvicorn app.main:app --port 8000 --no-access-log
+```
+
+```bash
+source apps/api/acceptance/local_env.sh
+cd apps/web
+npm ci
+npm run dev
+```
+
+Run the suite from another Bash terminal at the repository root.
+
+```bash
+source apps/api/acceptance/local_env.sh
+cd apps/api
+source .venv/bin/activate
+python -m playwright install chromium
+VERIFRET_PILOT_ACCEPTANCE=1 python -m pytest acceptance/pilot_browser.py -q
+```
+
+Set `VERIFRET_ACCEPTANCE_CHROMIUM` to a local Chromium executable to use it instead of the Playwright download. Use `supabase stop` when you finish with the local stack.
