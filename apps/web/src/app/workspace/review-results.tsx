@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useState, type ReactNode } from "react"
+import { Fragment, useEffect, useState, type ReactNode } from "react"
 import { api } from "./client"
 import { VerificationReport } from "./verification-report"
 import { FindingAcknowledgment, type Acknowledgment } from "./finding-acknowledgment"
@@ -62,9 +62,10 @@ export function VerificationResults({ token, operationPath, onEvidence }: {
         </select>
       </label>}
       {error && <p role="alert" className="text-ic-red">{error}</p>}
-      {run && <RunFindings key={run.id} token={token} run={run} path={`${runsPath}/${run.id}/acknowledgments`}
-        onEvidence={onEvidence} />}
-      {run && <VerificationReport key={run.id} token={token} path={`${runsPath}/${run.id}/reports`} />}
+      {run && <Fragment key={run.id}>
+        <RunFindings token={token} run={run} path={`${runsPath}/${run.id}/acknowledgments`} onEvidence={onEvidence} />
+        <VerificationReport token={token} path={`${runsPath}/${run.id}/reports`} />
+      </Fragment>}
     </section>
   )
 }
