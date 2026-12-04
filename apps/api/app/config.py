@@ -9,6 +9,7 @@ class Settings(BaseSettings):
 
     database_url: str = "sqlite:///./import_control_dev.db"
     enable_legacy_api: bool = False
+    reviewed_rule_pack_path: Path | None = None
     supabase_url: str = ""
     supabase_publishable_key: str = ""
     storage_dir: Path = Path("./storage")
