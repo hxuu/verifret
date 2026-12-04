@@ -2,6 +2,7 @@
 
 import { useEffect, useState, type ReactNode } from "react"
 import { api } from "./client"
+import { VerificationReport } from "./verification-report"
 import { FindingAcknowledgment, type Acknowledgment } from "./finding-acknowledgment"
 import {
   fields, findingStatuses, reviewClasses, reviewStatuses, sourceLabel,
@@ -63,6 +64,7 @@ export function VerificationResults({ token, operationPath, onEvidence }: {
       {error && <p role="alert" className="text-ic-red">{error}</p>}
       {run && <RunFindings key={run.id} token={token} run={run} path={`${runsPath}/${run.id}/acknowledgments`}
         onEvidence={onEvidence} />}
+      {run && <VerificationReport key={run.id} token={token} path={`${runsPath}/${run.id}/reports`} />}
     </section>
   )
 }

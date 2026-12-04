@@ -4,7 +4,7 @@ Open the verification workspace at `/workspace` in the normal Verifret web app. 
 
 ## Supabase and invitations
 
-Apply the migrations in `supabase/migrations` to a Supabase project. Keep the `verification` schema out of the PostgREST exposed schemas. Set the web origin and its `/workspace` URL in the Supabase Auth redirect allowlist. Disable public sign-up and enable the Auth email provider.
+Apply the migrations in `supabase/migrations` to a Supabase project. Keep the `verification` schema out of the PostgREST exposed schemas. Set the web origin and its `/workspace` URL in the Supabase Auth redirect allowlist. Disable public sign-up and enable the Auth email provider. Enable TOTP enrollment and verification for report approval.
 
 Invite each reviewer through Supabase Auth with `/workspace` as the redirect target. Use the invited user's Supabase Auth UUID to create its workspace with the SQL editor. Grant access only to reviewers taking part in the synthetic pilot.
 
