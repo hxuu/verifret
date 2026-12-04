@@ -98,8 +98,8 @@ class Observation(StrictShape):
 
     def normalized(self) -> Decimal | date | bool:
         if self.ref.kind == "weight_kg":
-            if not re.fullmatch(r"[0-9]{1,13}(?:\.[0-9]{1,6})?", self.value):
-                raise ValueError("Use a decimal weight in kilograms with up to six decimal places")
+            if not re.fullmatch(r"[0-9]{1,13}(?:\.[0-9]{1,14})?", self.value):
+                raise ValueError("Use a decimal weight in kilograms with up to fourteen decimal places")
             value = Decimal(self.value)
             if value > Decimal("1e12"):
                 raise ValueError("Invalid weight in kilograms")
@@ -121,6 +121,20 @@ class Finding(StrictShape):
     missing: tuple[FieldRef, ...] = ()
 
 
+def compare_amounts(declared: Decimal, expected: Decimal, tolerance_bps: int) -> bool:
+    with localcontext() as context:
+        context.prec = 40
+        return abs(declared - expected) * 10_000 <= abs(expected) * tolerance_bps
+
+
+def check_refs(check: Check) -> tuple[FieldRef, ...]:
+    if isinstance(check, WeightCheck):
+        return (check.total, *check.parts)
+    if isinstance(check, DateCheck):
+        return (check.earlier, check.later)
+    return (check.mark,)
+
+
 def evaluate(plan: RulePlan, observations: tuple[Observation, ...]) -> tuple[Finding, ...]:
     sources = {(item.ref.side, item.ref.field): item for item in observations}
     if len(sources) != len(observations):
@@ -128,15 +142,9 @@ def evaluate(plan: RulePlan, observations: tuple[Observation, ...]) -> tuple[Fin
 
     findings = []
     for index, check in enumerate(plan.checks, start=1):
-        if isinstance(check, WeightCheck):
-            refs = (check.total, *check.parts)
-        elif isinstance(check, DateCheck):
-            refs = (check.earlier, check.later)
-        else:
-            refs = (check.mark,)
         evidence = []
         missing = []
-        for ref in refs:
+        for ref in check_refs(check):
             item = sources.get((ref.side, ref.field))
             if item is None or not item.confirmed:
                 missing.append(ref)
@@ -152,7 +160,7 @@ def evaluate(plan: RulePlan, observations: tuple[Observation, ...]) -> tuple[Fin
                 total, *parts = values
                 expected = sum(parts, Decimal(0))
                 # The plan's parts are the reference. An expected zero only matches zero.
-                passed = abs(total - expected) * 10000 <= expected * check.tolerance_bps
+                passed = compare_amounts(total, expected, check.tolerance_bps)
         elif isinstance(check, DateCheck):
             passed = values[0] < values[1]
         else:

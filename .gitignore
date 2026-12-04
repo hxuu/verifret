@@ -8,3 +8,5 @@ apps/api/storage/
 .env
 .env.local
 .venv/
+/supabase/.branches/
+/supabase/.temp/

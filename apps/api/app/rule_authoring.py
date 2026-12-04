@@ -1,44 +1,47 @@
-"""MCP Code Mode for public schemas and a fixed synthetic fixture."""
+"""Launch the public MCP authoring worker without private files or network access."""
 
-from typing import Any
-
-from mcp.server.fastmcp import FastMCP
-from pydantic import ValidationError
-
-from .rules.reconciliation import FIELDS, FieldRef, Observation, RulePlan, evaluate
-
-
-server = FastMCP("Verifret rule authoring")
-
-_FIXTURE = (
-    Observation(ref=FieldRef(side="exporter", field="gross_weight"), value="1040", evidence="synthetic:1", confirmed=True),
-    Observation(ref=FieldRef(side="importer", field="net_weight"), value="960", evidence="synthetic:2", confirmed=True),
-    Observation(ref=FieldRef(side="importer", field="packaging_weight"), value="40", evidence="synthetic:3", confirmed=True),
-    Observation(ref=FieldRef(side="exporter", field="stamp_present"), value="absent", evidence="synthetic:4", confirmed=True),
-    Observation(ref=FieldRef(side="exporter", field="signature_present"), value="present", evidence="synthetic:5", confirmed=True),
-)
+import os
+import shutil
+import sys
+import sysconfig
+from pathlib import Path
 
 
-@server.tool(structured_output=True)
-def search_tools(topic: str = "reconciliation") -> dict[str, Any]:
-    """Discover the public rule language. Use generic topics and field names only."""
-    if topic.strip().casefold() not in {"reconciliation", "rules", "fields", "schema"}:
-        return {"status": "unknown_topic", "topics": ["reconciliation", "rules", "fields", "schema"]}
-    return {"fields": FIELDS, "plan_schema": RulePlan.model_json_schema(), "executor": "synthetic_fixture_only"}
+def main() -> None:
+    sandbox = shutil.which("bwrap")
+    if sandbox is None:
+        raise SystemExit("Isolated MCP rule authoring requires Bubblewrap.")
 
-
-@server.tool(structured_output=True)
-def execute(plan: dict[str, Any]) -> dict[str, Any]:
-    """Test a declarative rule program on Verifret's built-in synthetic fixture."""
-    try:
-        program = RulePlan.model_validate(plan)
-    except ValidationError:
-        return {"status": "invalid_plan", "action": "See search_tools for the public schema"}
-    return {
-        "status": "tested_on_synthetic_fixture",
-        "findings": [{"check": result.check, "status": result.status} for result in evaluate(program, _FIXTURE)],
+    public_code = Path(__file__).resolve().parent
+    interpreter = Path(sys.executable).resolve()
+    dependencies = Path(sysconfig.get_path("purelib")).resolve()
+    args = [
+        sandbox, "--unshare-all", "--die-with-parent", "--new-session", "--clearenv",
+        "--tmpfs", "/tmp", "--dev", "/dev",
+    ]
+    runtime = {
+        Path("/usr/lib"), Path("/usr/lib64"), Path("/lib"), Path("/lib64"),
+        Path(sysconfig.get_path("stdlib")), interpreter,
     }
+    for library in ("LDLIBRARY", "INSTSONAME"):
+        if (directory := sysconfig.get_config_var("LIBDIR")) and (name := sysconfig.get_config_var(library)):
+            runtime.add(Path(directory) / name)
+
+    mounts: list[Path] = []
+    for path in sorted(runtime):
+        if path.exists() and not any(path.is_relative_to(parent) for parent in mounts):
+            args.extend(("--ro-bind", str(path), str(path)))
+            mounts.append(path)
+    args.extend((
+        "--ro-bind", str(dependencies), "/dependencies",
+        "--ro-bind", str(public_code / "public_rule_tools.py"), "/public/app/public_rule_tools.py",
+        "--ro-bind", str(public_code / "rules/reconciliation.py"), "/public/app/rules/reconciliation.py",
+        "--chdir", "/public", "--", str(interpreter), "-I", "-S", "-c",
+        "import runpy, sys; sys.path.extend(['/public', '/dependencies']); "
+        "runpy.run_module('app.public_rule_tools', run_name='__main__')",
+    ))
+    os.execve(sandbox, args, {})
 
 
 if __name__ == "__main__":
-    server.run(transport="stdio")
+    main()

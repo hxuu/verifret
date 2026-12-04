@@ -29,11 +29,19 @@ uvicorn app.main:app --reload --port 8000   # http://localhost:8000/docs
 
 With PostgreSQL instead of SQLite: `docker compose up -d` at the root, then `cp apps/api/.env.example apps/api/.env`.
 
-## Private document reconciliation
+## Private verification pilot
+
+Invited reviewers use `/workspace` to verify synthetic sea-import documents and approve a PDF with MFA. The workspace supports PDF, XLSX, JPEG, and PNG. [Pilot setup](docs/pilot-setup.md) · [Acceptance results](docs/pilot-acceptance.md)
+
+## Private rule authoring and local reconciliation
 
 The local reconciliation slice pairs exporter and importer observations even when their file formats, names, and languages differ. Run these commands from `apps/api` in your private environment with synthetic documents. Install the optional tools with `pip install -r requirements-reconciliation.txt`.
 
-Register `python -m app.rule_authoring` as a **stdio MCP** server for rule authoring. `search_tools` returns the public schema. `execute` validates the program and tests it against a fixed synthetic fixture. Keep MCP prompts and inputs generic. Run private inspection and evaluation separately from the MCP client:
+Register `python -m app.rule_authoring` from `apps/api` as a **stdio MCP** server on a Linux host with Bubblewrap and Python user namespaces. Use a dedicated Python environment with `requirements-reconciliation.txt` installed. The launcher clears the worker environment, disables network access, and mounts the public rule code and its Python runtime. `search_tools` returns the public schema. `execute` validates the program and tests it against a fixed synthetic fixture. Use generic rule inputs with this interface.
+
+The application normally uses the [reviewed synthetic shipment weights pack](apps/api/app/pilot/shipment_weights.json). A maintainer can test the generic `checks` plan through MCP, copy the reviewed checks into a fresh version of the pack format, and configure `IC_REVIEWED_RULE_PACK_PATH` on the private API host. Runs retain the pack digest, version, and exact rule program with their results. Keep the private environment and its configured pack separate from the MCP worker. A future operational pack requires a named professional’s confirmation and an official source. The pilot accepts synthetic packs.
+
+Run private local inspection and evaluation separately from the MCP client:
 
 ```bash
 python -m app.reconcile_local inspect sources.json
@@ -60,7 +68,7 @@ An example program for `plan.json`:
 }
 ```
 
-This slice uses local file selection and manual confirmation. The hosted tester workflow still needs authenticated workspace isolation, sandboxed file processing, an evidence UI, versioned results, and approval. [MCP data boundary](docs/adr/0004-keep-business-data-out-of-mcp-rule-authoring.md)
+The local CLI uses file selection and manual confirmation. The application workflow uses its signed-in workspace and private storage. [MCP data boundary](docs/adr/0004-keep-business-data-out-of-mcp-rule-authoring.md)
 
 ## Where to edit
 
@@ -79,7 +87,7 @@ This slice uses local file selection and manual confirmation. The hosted tester 
 - Landing page with GSAP: headline split reveal, the ship berthing and the BLOQUÉ stamp in the hero, a pinned scroll scene where the ship sails along the import route, number counters, an animated document flow (Magic UI Animated Beam), a rules marquee, and the CONFORME stamp at the end. Every animation is turned off for people who ask their system for reduced motion.
 - Demo at `/demo`: shadcn sidebar app with dashboard, Stage 1 bank dossier, Stage 2 audit, Stage 3 landed cost (live demurrage from Maersk's public Algeria tariff, PUMP, CSV exports), and the micro-importer track. One shared state across screens; "Recommencer" resets it.
 
-**API** (`/docs` lists every endpoint)
+**Legacy development API** (enabled locally with `IC_ENABLE_LEGACY_API=true` when Supabase is unset)
 - Organizations, companies, financial statements, encours, bank profiles, operations.
 - Document upload: allowed formats, 25 MB limit, sha256, content-addressed storage.
 - Values entered or corrected by a person (`PUT /documents/{id}/fields`), stored as *confirmed*.

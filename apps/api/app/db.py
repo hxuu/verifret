@@ -12,7 +12,7 @@ class Base(DeclarativeBase):
 
 def make_engine(url: str):
     kwargs = {"connect_args": {"check_same_thread": False}} if url.startswith("sqlite") else {"pool_pre_ping": True}
-    return create_engine(url, **kwargs)
+    return create_engine(url, hide_parameters=True, **kwargs)
 
 
 engine = make_engine(settings.database_url)
