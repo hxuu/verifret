@@ -24,6 +24,7 @@ export function Header() {
               {n.label}
             </a>
           ))}
+          <Link href="/workspace" className={cn(buttonVariants({ variant: "outline" }), "h-10 px-4 font-semibold")}>Espace de vérification</Link>
           <Link href="/demo" className={cn(buttonVariants(), "h-10 px-4 font-semibold")}>Ouvrir la démo</Link>
         </nav>
       </div>

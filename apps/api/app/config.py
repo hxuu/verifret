@@ -8,6 +8,9 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", env_prefix="IC_", extra="ignore")
 
     database_url: str = "sqlite:///./import_control_dev.db"
+    enable_legacy_api: bool = False
+    supabase_url: str = ""
+    supabase_publishable_key: str = ""
     storage_dir: Path = Path("./storage")
     cors_origins: list[str] = ["http://localhost:3000"]
     data_class: str = "synthetic"  # CON-007 / DR-014: synthetic data only in this scope

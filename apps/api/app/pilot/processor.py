@@ -1,0 +1,61 @@
+import json
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+from fastapi import HTTPException
+
+WORKER = Path(__file__).with_name("document_worker.py").resolve()
+PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
+FILE_ERRORS = {
+    "encrypted": (422, "The document is encrypted. Upload an unlocked copy."),
+    "limits": (413, "The document exceeds the private processing limits."),
+    "unreadable": (422, "The document could not be read. Upload a usable copy."),
+    "unsupported": (415, "Use a PDF, XLSX, JPEG, or PNG document."),
+}
+
+
+def process(data: bytes, *command: str) -> bytes:
+    sandbox = shutil.which("bwrap")
+    if not sandbox:
+        raise HTTPException(503, "Isolated document processing is unavailable")
+    mounts = []
+    roots = ["/usr", "/lib", "/lib64", "/etc/fonts", sys.base_prefix, sys.prefix]
+    executable = Path(sys.executable)
+    if executable.is_symlink():
+        roots.append(str((executable.parent / executable.readlink()).parent.parent))
+    for root in sorted({Path(name) for name in roots if Path(name).is_dir()}):
+        if not any(root.is_relative_to(parent) for parent in mounts):
+            mounts.append(root)
+    args = [sandbox, "--unshare-all", "--die-with-parent", "--new-session", "--clearenv",
+            "--tmpfs", "/tmp", "--dev", "/dev", "--chdir", "/tmp"]
+    for mount in mounts:
+        args.extend(("--ro-bind", str(mount), str(mount)))
+    args.extend(("--ro-bind", str(WORKER), "/worker.py", "--", sys.executable, "-I", "/worker.py", *command))
+    try:
+        output = subprocess.run(args, input=data, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=12)
+    except subprocess.TimeoutExpired:
+        raise HTTPException(413, FILE_ERRORS["limits"][1]) from None
+    except OSError:
+        raise HTTPException(503, "Isolated document processing is unavailable") from None
+    if output.returncode == 1 and not output.stdout:
+        raise HTTPException(503, "Isolated document processing is unavailable")
+    if output.returncode != 0:
+        raise HTTPException(422, FILE_ERRORS["unreadable"][1])
+    return output.stdout
+
+
+def inspect_document(data: bytes) -> dict:
+    result = json.loads(process(data, "inspect"))
+    if "error" in result:
+        status, reason = FILE_ERRORS.get(result["error"], FILE_ERRORS["unreadable"])
+        raise HTTPException(status, reason)
+    return result
+
+
+def preview_page(data: bytes, page: int) -> bytes:
+    result = process(data, "raster", str(page))
+    if not result.startswith(PNG_MAGIC):
+        raise HTTPException(422, "A safe preview could not be created for this page")
+    return result
