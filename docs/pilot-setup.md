@@ -17,7 +17,7 @@ The reviewer opens the invite link, sets their password, and reaches the workspa
 
 ## Web and API
 
-Copy the web example variables from `apps/web/.env.example` into `apps/web/.env.local`. Set the Supabase URL and publishable key. Set `NEXT_PUBLIC_VERIFRET_API_URL` to the browser-accessible API origin.
+Use Node.js 22 or later for the web app. Copy the web example variables from `apps/web/.env.example` into `apps/web/.env.local`. Set the Supabase URL and publishable key. Set `NEXT_PUBLIC_VERIFRET_API_URL` to the browser-accessible API origin.
 
 Set `IC_SUPABASE_URL` and `IC_SUPABASE_PUBLISHABLE_KEY` for the API. Set `IC_DATABASE_URL` to a Supabase Postgres connection URL using the `postgresql+psycopg://` scheme. The database login must be a member of `verifret_runtime`. Use a dedicated login with only this membership for deployment. Configure `IC_CORS_ORIGINS` with the web origin.
 
