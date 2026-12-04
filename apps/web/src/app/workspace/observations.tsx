@@ -10,6 +10,25 @@ import {
 const { button, input } = reviewClasses
 type SourceControls = { source: Source | null; onSource: (source: Source) => void }
 type FormProps = SourceControls & { document: IntakeDocument; token: string; operationPath: string; onSaved: () => void }
+type FieldSuggestion = {
+  field: FieldName
+  value: string
+  unit: string | null
+  quote: string
+  page: number | null
+  sheet: string | null
+  cell: string | null
+  confidence: number
+  source: Source | null
+  needs_region: boolean
+}
+type SuggestionResult = {
+  backend: string
+  model: string | null
+  cached: boolean
+  fallback_reason: string | null
+  suggestions: FieldSuggestion[]
+}
 
 export function DocumentObservations({
   operationPath, document, token, source, onSource, snapshot, onSaved, readOnly,
@@ -21,7 +40,28 @@ export function DocumentObservations({
   const [active, setActive] = useState<"field" | "equation">("field")
   const [history, setHistory] = useState<FieldRevision[]>([])
   const [error, setError] = useState("")
+  const [suggestions, setSuggestions] = useState<FieldSuggestion[]>([])
+  const [suggestMeta, setSuggestMeta] = useState("")
+  const [suggestBusy, setSuggestBusy] = useState(false)
+  const [prefill, setPrefill] = useState<FieldSuggestion | null>(null)
   const documentPath = `${operationPath}/documents/${document.id}`
+
+  async function findSuggestions() {
+    setSuggestBusy(true)
+    setError("")
+    try {
+      const result = await api<SuggestionResult>(token, `${documentPath}/suggestions`, { method: "POST" })
+      setSuggestions(result.suggestions)
+      const source = result.backend === "stub" ? "quick reader" : `model ${result.model ?? result.backend}`
+      setSuggestMeta(result.suggestions.length
+        ? `${result.suggestions.length} suggestion${result.suggestions.length === 1 ? "" : "s"} from ${source}${result.cached ? " (cached)" : ""}. Check each quote before you save.`
+        : `The ${source} found no grounded fields. You can still mark the page yourself.`)
+    } catch (failure) {
+      setError((failure as Error).message)
+    } finally {
+      setSuggestBusy(false)
+    }
+  }
 
   useEffect(() => {
     const controller = new AbortController()
@@ -63,6 +103,36 @@ export function DocumentObservations({
     <h4 className="text-lg font-bold">Source evidence</h4>
     {error && <p role="alert" className="text-ic-red">{error}</p>}
     {!readOnly && <>
+      <section className="grid gap-2 rounded-lg border border-border bg-background p-3" aria-label="Field suggestions">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <p className="font-semibold">Find fields for me</p>
+            <p className="text-sm text-ic-muted">A suggestion is only a guess. Check the quote, then save it as evidence.</p>
+          </div>
+          <button type="button" className={button} disabled={suggestBusy} onClick={() => void findSuggestions()}>
+            {suggestBusy ? "Reading…" : "Suggest fields"}
+          </button>
+        </div>
+        {suggestMeta && <p role="status" className="text-sm">{suggestMeta}</p>}
+        {suggestions.length > 0 && <ul className="grid gap-2">
+          {suggestions.map((item, index) => <li key={`${item.field}:${item.quote}:${index}`}
+            className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border p-2 text-sm">
+            <div className="grid gap-1">
+              <p><strong>{fields[item.field]}</strong> · {item.value} {item.unit}</p>
+              <p className="text-ic-muted">Quote: “{item.quote}”</p>
+              <p className="text-ic-muted">
+                {item.source ? sourceLabel(item.source) : item.page ? `Page ${item.page} · drag the quote on the preview` : "Mark the region yourself"}
+                {` · ${Math.round(item.confidence * 100)}% sure`}
+              </p>
+            </div>
+            <button type="button" className="underline" onClick={() => {
+              if (item.source) onSource(item.source)
+              setPrefill(item)
+              setActive("field")
+            }}>Use</button>
+          </li>)}
+        </ul>}
+      </section>
       <div className="flex flex-wrap gap-2" aria-label="Evidence type">
         <button type="button" aria-pressed={active === "field"} onClick={() => setActive("field")}
           className="rounded-md border border-border px-3 py-2 aria-pressed:border-ic-violet aria-pressed:bg-ic-violet-wash">
@@ -74,8 +144,10 @@ export function DocumentObservations({
         </button>
       </div>
       {active === "field"
-        ? <FieldForm key={fieldRevision?.id ?? "new"} {...{ operationPath, document, token, source, onSource }}
-          revision={fieldRevision} onSaved={fieldSaved} onCancel={() => setFieldRevision(undefined)} />
+        ? <FieldForm key={prefill ? `prefill:${prefill.field}:${prefill.quote}` : fieldRevision?.id ?? "new"}
+          {...{ operationPath, document, token, source, onSource }}
+          prefill={prefill} revision={fieldRevision}
+          onSaved={(row) => { setPrefill(null); fieldSaved(row) }} onCancel={() => setFieldRevision(undefined)} />
         : <EquationForm key={equationRevision?.id ?? "new"} {...{ operationPath, document, token, source, onSource }}
           revision={equationRevision} snapshot={snapshot} onSaved={equationSaved} onCancel={() => setEquationRevision(undefined)} />}
     </>}
@@ -88,6 +160,7 @@ export function DocumentObservations({
         <div className="flex flex-wrap gap-3">
           {!readOnly && <button type="button" onClick={() => {
             onSource(item.source)
+            setPrefill(null)
             setFieldRevision(item)
             setActive("field")
           }} className="underline">Revise {fields[item.field]}</button>}
@@ -148,10 +221,13 @@ function Status({ previous }: { previous?: ReviewStatus }) {
   </label>
 }
 
-function FieldForm({ operationPath, document, token, source, revision, onSource, onSaved, onCancel }:
-  Omit<FormProps, "onSaved"> & { revision?: FieldRevision; onSaved: (row: FieldRevision) => void; onCancel: () => void }) {
-  const [field, setField] = useState<FieldName>(revision?.field ?? "gross_weight")
-  const [value, setValue] = useState<string | null>(revision?.entered_value ?? null)
+function FieldForm({ operationPath, document, token, source, revision, prefill, onSource, onSaved, onCancel }:
+  Omit<FormProps, "onSaved"> & {
+    revision?: FieldRevision; prefill?: FieldSuggestion | null
+    onSaved: (row: FieldRevision) => void; onCancel: () => void
+  }) {
+  const [field, setField] = useState<FieldName>(revision?.field ?? prefill?.field ?? "gross_weight")
+  const [value, setValue] = useState<string | null>(revision?.entered_value ?? prefill?.value ?? null)
   const [error, setError] = useState("")
   const [busy, setBusy] = useState(false)
   const pinned = revision?.source ?? source
@@ -207,12 +283,12 @@ function FieldForm({ operationPath, document, token, source, revision, onSource,
             placeholder={field.endsWith("_date") ? "YYYY-MM-DD" : undefined} />}
       </label>
       {field.endsWith("_weight") && <label className="grid gap-1">Unit
-        <select className={input} name="unit" aria-label="Unit" defaultValue={revision?.entered_unit ?? "kg"}>
+        <select className={input} name="unit" aria-label="Unit" defaultValue={revision?.entered_unit ?? prefill?.unit ?? "kg"}>
           <option value="kg">kg</option><option value="g">g</option><option value="t">t</option><option value="lb">lb</option>
         </select>
       </label>}
       {field.endsWith("_amount") && <label className="grid gap-1">Unit
-        <input name="unit" className={input} defaultValue={revision?.entered_unit ?? ""} maxLength={3} placeholder="Currency code" />
+        <input name="unit" className={input} defaultValue={revision?.entered_unit ?? prefill?.unit ?? ""} maxLength={3} placeholder="Currency code" />
       </label>}
       <Status previous={revision?.status} />
     </div>

@@ -6,13 +6,14 @@ from dataclasses import dataclass
 from uuid import UUID
 
 import httpx
-from fastapi import Depends, HTTPException
+from fastapi import Depends, HTTPException, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
 from ..config import settings
 from ..db import get_db
+from ..guard import require
 from .models import PilotWorkspace
 
 
@@ -62,6 +63,7 @@ def verified_identity(token: str) -> tuple[str, str]:
 
 
 def get_pilot_session(
+    request: Request,
     credentials: HTTPAuthorizationCredentials | None = Depends(bearer),
     db: Session = Depends(get_db),
 ) -> Iterator[PilotSession]:
@@ -69,6 +71,8 @@ def get_pilot_session(
         raise HTTPException(401, "A valid reviewer session is required")
     token = credentials.credentials
     reviewer_id, assurance = verified_identity(token)
+    if request.method not in {"GET", "HEAD", "OPTIONS"}:
+        require(f"reviewer-write:{reviewer_id}", settings.reviewer_writes_per_minute)
     if db.get_bind().dialect.name != "postgresql":
         raise HTTPException(503, "Pilot storage is unavailable")
     # The transaction-local identity is cleared before a pooled connection is reused.

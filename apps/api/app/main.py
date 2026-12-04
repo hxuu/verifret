@@ -5,6 +5,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from .config import settings
 from .db import Base, engine
+from .guard import GuardMiddleware
 from .pilot import acknowledgments, reports, review_routes, router as pilot
 
 
@@ -16,9 +17,18 @@ def create_app(*, legacy: bool = False) -> FastAPI:
             settings.storage_dir.mkdir(parents=True, exist_ok=True)
         yield
 
-    app = FastAPI(title="Verifret API", lifespan=lifespan)
+    app = FastAPI(
+        title="Verifret API", lifespan=lifespan,
+        docs_url="/docs" if settings.enable_docs else None,
+        redoc_url=None,
+        openapi_url="/openapi.json" if settings.enable_docs else None,
+    )
+    # Added first so CORS wraps the guard and even a 429 carries CORS headers.
+    app.add_middleware(GuardMiddleware)
     app.add_middleware(
-        CORSMiddleware, allow_origins=settings.cors_origins, allow_methods=["*"], allow_headers=["*"],
+        CORSMiddleware, allow_origins=settings.cors_origins, allow_credentials=False,
+        allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
+        allow_headers=["Authorization", "Content-Type", "X-Document-Metadata"], max_age=600,
     )
     app.include_router(pilot.router, prefix="/api")
     app.include_router(review_routes.router, prefix="/api")

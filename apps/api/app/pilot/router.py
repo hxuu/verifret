@@ -8,9 +8,15 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, ConfigDict, StringConstraints, ValidationError
 from sqlalchemy import func, select
+from starlette.requests import ClientDisconnect
 
+from ..config import settings
+from ..guard import require
+from . import provider
 from .auth import PilotSession, get_pilot_session
+from .llm import SuggestionResult, suggest_fields, test_provider
 from .models import PilotDocument, PilotOperation, new_id
+from .provider import ProviderInput
 from .processor import inspect_document, preview_page
 from .storage import MAX_UPLOAD, read_original, store_original
 
@@ -116,15 +122,20 @@ def list_documents(operation_id: UUID, session: Session):
 
 async def upload_bytes(request: Request) -> bytes:
     data = bytearray()
-    async for chunk in request.stream():
-        if len(data) + len(chunk) > MAX_UPLOAD:
-            raise HTTPException(413, "The upload exceeds the 10 MiB limit.")
-        data.extend(chunk)
+    try:
+        async for chunk in request.stream():
+            if len(data) + len(chunk) > MAX_UPLOAD:
+                raise HTTPException(413, "The upload exceeds the 10 MiB limit.")
+            data.extend(chunk)
+    except ClientDisconnect:
+        # A proxy or client that gives up mid-body must not surface as a 500.
+        raise HTTPException(413, "The upload exceeds the 10 MiB limit.") from None
     return bytes(data)
 
 
 @router.post("/operations/{operation_id}/documents", status_code=201, response_model=DocumentView)
 async def upload_document(operation_id: UUID, request: Request, session: Session):
+    require(f"upload:{session.reviewer_id}", settings.uploads_per_minute)
     await run_in_threadpool(get_operation, session, operation_id)
     metadata = request.headers.get("X-Document-Metadata", "")
     if len(metadata) > 8192:
@@ -165,6 +176,43 @@ async def upload_document(operation_id: UUID, request: Request, session: Session
         return document
 
     return await run_in_threadpool(save)
+
+
+@router.post(
+    "/operations/{operation_id}/documents/{document_id}/suggestions",
+    response_model=SuggestionResult,
+)
+def document_suggestions(operation_id: UUID, document_id: UUID, session: Session):
+    """Propose grounded fields for review. Never creates an observation."""
+    document = get_document(session, operation_id, document_id)
+    require(f"llm:{session.reviewer_id}", settings.llm_calls_per_minute)
+    original = read_original(session, document) if document.format == "pdf" else None
+    return suggest_fields(document.preview, original, provider.resolve(session.workspace_id))
+
+
+@router.get("/provider")
+def provider_settings(session: Session):
+    """Redacted view of the workspace's extraction credentials."""
+    return provider.view(session.workspace_id)
+
+
+@router.put("/provider")
+def update_provider_settings(data: ProviderInput, session: Session):
+    """Save a workspace reader, encrypted outside the database."""
+    return provider.save(session.workspace_id, data)
+
+
+@router.delete("/provider")
+def reset_provider_settings(session: Session):
+    return provider.clear(session.workspace_id)
+
+
+@router.post("/provider/test", response_model=SuggestionResult)
+def test_provider_settings(session: Session, data: ProviderInput | None = None):
+    """Spend one small call to verify a saved or unsaved reader."""
+    require(f"llm:{session.reviewer_id}", settings.llm_calls_per_minute)
+    chosen = provider.candidate_for_test(session.workspace_id, data)
+    return test_provider(chosen)
 
 
 @router.get("/operations/{operation_id}/documents/{document_id}/preview")

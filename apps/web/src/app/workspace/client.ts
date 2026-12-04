@@ -35,6 +35,49 @@ export async function apiBlob(token: string, path: string): Promise<Blob> {
   return response.blob()
 }
 
+export type ProbeResult = {
+  status: number
+  ok: boolean
+  headers: Headers
+  text: string
+  ms: number
+}
+
+async function send(url: string, token: string | undefined, init?: RequestInit): Promise<ProbeResult> {
+  const headers = new Headers(init?.headers)
+  if (token) headers.set("Authorization", `Bearer ${token}`)
+  if (typeof init?.body === "string" && !headers.has("Content-Type")) {
+    headers.set("Content-Type", "application/json")
+  }
+  const started = performance.now()
+  const response = await fetch(url, { ...init, headers, cache: "no-store" })
+  const text = await response.text()
+  return {
+    status: response.status,
+    ok: response.ok,
+    headers: response.headers,
+    text,
+    ms: Math.round(performance.now() - started),
+  }
+}
+
+/** Raw request relative to /api/pilot, for deliberate negative tests. */
+export function probe(path: string, init?: RequestInit, token?: string) {
+  return send(`${apiBase}/api/pilot${path}`, token, init)
+}
+
+/** Raw request relative to the API root, e.g. /api/health or /api/openapi.json. */
+export function probeRoot(path: string, init?: RequestInit, token?: string) {
+  return send(`${apiBase}${path}`, token, init)
+}
+
+/** A probe that deliberately sends a specific bearer value. */
+export function probeWithBearer(path: string, bearer: string, init?: RequestInit) {
+  const headers = new Headers(init?.headers)
+  headers.set("Authorization", `Bearer ${bearer}`)
+  return send(`${apiBase}/api/pilot${path}`, undefined, { ...init, headers })
+}
+
 export type Operation = {
   id: string
   title: string

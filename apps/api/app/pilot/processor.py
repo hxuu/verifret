@@ -1,13 +1,18 @@
+import base64
 import json
 import shutil
 import subprocess
 import sys
+import threading
 from pathlib import Path
 
 from fastapi import HTTPException
 
 WORKER = Path(__file__).with_name("document_worker.py").resolve()
 PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
+# Each isolated parse costs a process and bounded CPU. Cap concurrent work so a
+# burst of uploads cannot exhaust the host before the per-request limits apply.
+PROCESS_LIMIT = threading.BoundedSemaphore(2)
 FILE_ERRORS = {
     "encrypted": (422, "The document is encrypted. Upload an unlocked copy."),
     "limits": (413, "The document exceeds the private processing limits."),
@@ -33,12 +38,17 @@ def process(data: bytes, *command: str) -> bytes:
     for mount in mounts:
         args.extend(("--ro-bind", str(mount), str(mount)))
     args.extend(("--ro-bind", str(WORKER), "/worker.py", "--", sys.executable, "-I", "/worker.py", *command))
+    if not PROCESS_LIMIT.acquire(timeout=1):
+        raise HTTPException(429, "Document processing is busy. Try again in a moment.")
     try:
-        output = subprocess.run(args, input=data, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=12)
-    except subprocess.TimeoutExpired:
-        raise HTTPException(413, FILE_ERRORS["limits"][1]) from None
-    except OSError:
-        raise HTTPException(503, "Isolated document processing is unavailable") from None
+        try:
+            output = subprocess.run(args, input=data, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=12)
+        except subprocess.TimeoutExpired:
+            raise HTTPException(413, FILE_ERRORS["limits"][1]) from None
+        except OSError:
+            raise HTTPException(503, "Isolated document processing is unavailable") from None
+    finally:
+        PROCESS_LIMIT.release()
     if output.returncode == 1 and not output.stdout:
         raise HTTPException(503, "Isolated document processing is unavailable")
     if output.returncode != 0:
@@ -66,3 +76,19 @@ def read_pdf_box(data: bytes, page: int, box: tuple[float, float, float, float])
     if "reading" not in result:
         raise HTTPException(422, "The selected region could not be read.")
     return result["reading"]
+
+
+def locate_text(data: bytes, page: int, quote: str) -> tuple[float, float, float, float] | None:
+    """Find the on-page box for a quote a reviewer can see. Missing text stays unmapped."""
+    encoded = base64.b64encode(quote[:512].encode("utf-8")).decode("ascii")
+    result = json.loads(process(data, "locate", str(page), encoded))
+    box = result.get("box")
+    if not box:
+        return None
+    return tuple(float(value) for value in box)
+
+
+def ocr_page(data: bytes, page: int) -> str:
+    """Best-effort text for an image-only page. Empty when OCR is unavailable."""
+    result = json.loads(process(data, "ocr", str(page)))
+    return str(result.get("text") or "")[:12000]

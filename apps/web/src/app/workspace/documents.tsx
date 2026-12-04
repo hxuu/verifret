@@ -135,6 +135,10 @@ function UploadForm({ token, path, replacement, onUploaded, onCancel }: {
     const data = new FormData(form)
     const file = data.get("file")
     if (!(file instanceof File) || !file.size) return
+    if (file.size > 10 * 1024 * 1024) {
+      setError("Files must be 10 MB or smaller.")
+      return
+    }
     setBusy(true)
     setError("")
     try {

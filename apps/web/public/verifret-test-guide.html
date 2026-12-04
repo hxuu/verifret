@@ -1,0 +1,212 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Verifret Test Guide</title>
+<style>
+  :root { --ink:#1c2b3a; --muted:#5b6672; --line:#d8d2c4; --paper:#fffdf7; --violet:#5b3fb5; --green:#16794b; --red:#b42318; --amber:#9a6700; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:#efece3; color:var(--ink); font:19px/1.6 Georgia, "Times New Roman", serif; }
+  main { max-width: 900px; margin: 0 auto; background:var(--paper); padding: 48px 56px 80px; }
+  h1 { font-size: 42px; line-height:1.1; margin:0 0 8px; }
+  h2 { font-size: 28px; margin: 42px 0 10px; padding-top: 18px; border-top: 2px solid var(--line); }
+  h3 { font-size: 21px; margin: 26px 0 6px; }
+  p, li { max-width: 68ch; }
+  .lede { font-size: 21px; color: var(--muted); margin: 0 0 28px; }
+  .box { border:2px solid var(--line); border-radius:12px; padding:18px 22px; margin:18px 0; background:#fff; }
+  .do { border-left:8px solid var(--violet); }
+  .see { border-left:8px solid var(--green); }
+  .warn { border-left:8px solid var(--red); background:#fff6f5; }
+  .tip { border-left:8px solid var(--amber); background:#fffaf0; }
+  table { border-collapse: collapse; width: 100%; margin: 14px 0 22px; font-size: 17px; }
+  th, td { text-align:left; padding: 10px 12px; border-bottom:1px solid var(--line); vertical-align: top; }
+  th { background:#f1ede1; }
+  code, .mono { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: 16px; background:#f1ede1; padding:2px 6px; border-radius:5px; }
+  a { color: var(--violet); }
+  .pill { display:inline-block; border-radius:999px; padding:2px 10px; font-size:15px; font-weight:bold; }
+  .pass { background:#e6f4ec; color:var(--green); }
+  .fail { background:#fde8e6; color:var(--red); }
+  .needs { background:#fff3d6; color:var(--amber); }
+  ol.steps { padding-left: 26px; }
+  ol.steps li { margin: 10px 0; }
+  ul.check { list-style:none; padding-left:0; }
+  ul.check li::before { content:"☐ "; font-size:20px; color:var(--violet); }
+  .small { font-size:15px; color:var(--muted); }
+  @media print { body{background:#fff;} main{max-width:none;padding:0;} h2{page-break-after:avoid;} .box{page-break-inside:avoid;} a{color:inherit;text-decoration:none;} }
+  @media (max-width:640px){ main{padding:28px 20px 60px;} h1{font-size:32px;} body{font-size:18px;} }
+</style>
+</head>
+<body>
+<main>
+  <h1>Verifret Test Guide</h1>
+  <p class="lede">Please try our new app. It checks shipping papers. The papers are fake. This guide tells you what to click and what you should see.</p>
+
+  <div class="box warn">
+    <strong>Important.</strong> Use only fake papers. Do not use real invoices, real names, real bank numbers, or real company papers. This is a test. All data is synthetic.
+  </div>
+
+  <h2>1. What you need</h2>
+  <ul class="check">
+    <li>A computer with internet.</li>
+    <li>A web browser (Chrome, Edge, Firefox, or Safari).</li>
+    <li>A phone with an authenticator app. You need it only at the end. Any app works, for example Google Authenticator or Aegis.</li>
+    <li>The sample files. Links are in this guide.</li>
+  </ul>
+
+  <h2>2. Your login</h2>
+  <p>Open this page:</p>
+  <p><a href="http://app.alpha.openscaler.net:9505/workspace">http://app.alpha.openscaler.net:9505/workspace</a></p>
+  <p>Use one account per person. Do not share one account at the same time.</p>
+  <table>
+    <tr><th>Person</th><th>Email</th><th>Password</th></tr>
+    <tr><td>1</td><td class="mono">tester1@verifret.test</td><td class="mono">Pilot2026!</td></tr>
+    <tr><td>2</td><td class="mono">tester2@verifret.test</td><td class="mono">Pilot2026!</td></tr>
+    <tr><td>3</td><td class="mono">tester3@verifret.test</td><td class="mono">Pilot2026!</td></tr>
+    <tr><td>4</td><td class="mono">tester4@verifret.test</td><td class="mono">Pilot2026!</td></tr>
+    <tr><td>5</td><td class="mono">tester5@verifret.test</td><td class="mono">Pilot2026!</td></tr>
+  </table>
+  <div class="box see"><strong>You should see:</strong> a page called “Verification workspace” and a button that says “Create operation”. If you see a red error, stop and tell us.</div>
+
+  <h2>3. Make a folder for one shipment</h2>
+  <div class="box do"><strong>Do this:</strong> Type a fake name, for example <code>Test ship 1</code>. Type a fake company, for example <code>Fake Export Co</code>. Click <strong>Create operation</strong>.</div>
+  <div class="box see"><strong>You should see:</strong> your new folder in “Your operations”. The page now shows “Upload a document”.</div>
+
+  <h2>4. Test the good pack (all checks should pass)</h2>
+  <p>This pack has a PDF invoice and an Excel packing list. The numbers agree.</p>
+  <p><a href="/samples/good-invoice.pdf">Download good-invoice.pdf</a> · <a href="/samples/good-packing-list.xlsx">Download good-packing-list.xlsx</a></p>
+
+  <h3>4a. Upload the PDF invoice</h3>
+  <div class="box do"><strong>Do this:</strong> Set <strong>Origin</strong> to <strong>Exporter</strong>. Set <strong>Document type</strong> to <strong>Commercial invoice</strong>. Choose <code>good-invoice.pdf</code>. Click <strong>Upload document</strong>.</div>
+  <div class="box see"><strong>You should see:</strong> a preview of the PDF. The page shows “Gross shipment weight 1000 kg” and “Net shipment weight 960 kg”.</div>
+
+  <h3>4b. Add the gross weight from the PDF</h3>
+  <div class="box do"><strong>Do this:</strong> Drag a box on the preview over the text <code>1000 kg</code>. In “Source evidence”, keep <strong>Field evidence</strong>. Set <strong>Origin</strong> to <strong>Exporter</strong>. Set <strong>Field</strong> to <strong>Gross weight</strong>. Set <strong>Review status</strong> to <strong>Confirmed</strong>. Type <strong>1000</strong> in <strong>Value</strong>. Set <strong>Unit</strong> to <strong>kg</strong>. Click <strong>Save field</strong>.</div>
+  <div class="box see"><strong>You should see:</strong> “Saved field evidence” with <code>Gross weight · shipment · Confirmed</code> and <code>1000 kg</code>.</div>
+
+  <h3>4c. Add the net weight from the PDF</h3>
+  <div class="box do"><strong>Do this:</strong> Drag a box over <code>960 kg</code>. Add <strong>Field evidence</strong>: Origin <strong>Exporter</strong>, Field <strong>Net weight</strong>, Status <strong>Confirmed</strong>, Value <strong>960</strong>, Unit <strong>kg</strong>. Click <strong>Save field</strong>.</div>
+
+  <h3>4d. Upload the Excel packing list</h3>
+  <div class="box do"><strong>Do this:</strong> Set <strong>Origin</strong> to <strong>Importer</strong>. Set <strong>Document type</strong> to <strong>Packing list</strong>. Choose <code>good-packing-list.xlsx</code>. Click <strong>Upload document</strong>.</div>
+  <div class="box see"><strong>You should see:</strong> a table with the cells. Cell <code>B4</code> is 1000, <code>B5</code> is 960, and <code>B6</code> is 40.</div>
+
+  <h3>4e. Add the three importer fields</h3>
+  <p>Click the cell first. Then fill the form. Do this three times.</p>
+  <table>
+    <tr><th>Click cell</th><th>Field</th><th>Value</th><th>Unit</th></tr>
+    <tr><td class="mono">B4</td><td>Gross weight</td><td>1000</td><td>kg</td></tr>
+    <tr><td class="mono">B5</td><td>Net weight</td><td>960</td><td>kg</td></tr>
+    <tr><td class="mono">B6</td><td>Packaging weight</td><td>40</td><td>kg</td></tr>
+  </table>
+  <div class="box do"><strong>Do this:</strong> For each one, set <strong>Origin</strong> to <strong>Importer</strong>, <strong>Review status</strong> to <strong>Confirmed</strong>, and click <strong>Save field</strong>.</div>
+
+  <h3>4f. Run the checks</h3>
+  <div class="box do"><strong>Do this:</strong> Click <strong>Run verification</strong>.</div>
+  <div class="box see"><strong>You will see many cards. That is normal.</strong> We only filled the weight fields. Other cards may be yellow and say <span class="pill needs">Needs input</span>. They ask for more papers or more fields. Look for these three weight cards. They should be green <span class="pill pass">Pass</span>:
+    <ul>
+      <li>Gross shipment weight</li>
+      <li>Net shipment weight</li>
+      <li>Gross weight versus net plus packaging</li>
+    </ul>
+  </div>
+  <div class="box tip"><strong>What this means:</strong> the two papers agree. The app did the math: 960 kg + 40 kg = 1000 kg. The invoice also says 1000 kg. So every check passes.</div>
+
+  <h3>4g. Let the app find the fields (optional)</h3>
+  <div class="box do"><strong>Do this:</strong> Click <strong>Suggest fields</strong>. The app reads the paper and shows a list of guesses. Each guess shows a quote from the paper.</div>
+  <div class="box see"><strong>You should see:</strong> guesses for Gross weight and Net weight, with the quotes “1000 kg” and “960 kg”. Click <strong>Use</strong> on a guess. The form fills in. Check the quote. Then click <strong>Save field</strong>.</div>
+  <div class="box tip"><strong>Important:</strong> A guess is not a fact. Always look at the quote and the page. Save only what you can see. If the guess is wrong, do not use it.</div>
+  <div class="box tip"><strong>Scanned papers:</strong> for a paper with no text inside, the app reads the picture with OCR. The guess can still be used, but you must drag the box yourself.</div>
+
+  <h3>4h. Try the test lab</h3>
+  <div class="box do"><strong>Do this:</strong> Click the <strong>Test lab</strong> tab. Then click <strong>Run all checks</strong>. Wait for the button to say <strong>Run all checks</strong> again.</div>
+  <div class="box see"><strong>You should see:</strong> a list with green <strong>PASS</strong> next to each check. Some checks try to break the app on purpose. The app should refuse them.</div>
+  <div class="box tip"><strong>What it proves:</strong> a bad login is refused, a broken file is refused, a huge file is refused, and one workspace cannot read another. You can press <strong>Run</strong> next to one check to try it alone.</div>
+  <div class="box tip"><strong>Note:</strong> the lab makes a small test shipment in your account. You can ignore it. It uses fake files only.</div>
+
+  <h3>4i. Choose an AI reader (optional)</h3>
+  <div class="box do"><strong>Do this:</strong> Click the <strong>AI reader</strong> tab. Look at which reader is in use.</div>
+  <div class="box see"><strong>You should see:</strong> <strong>Quick reader</strong> is enough for the sample files. It needs no model and no key. It finds labels and numbers on the page.</div>
+  <div class="box do"><strong>If you want to try a model:</strong> choose <strong>My Codex login</strong> and paste the whole file from <code>~/.codex/auth.json</code>. Or choose <strong>OpenAI-compatible provider</strong> and enter a base URL, model, and API key. Click <strong>Test this reader</strong>, then <strong>Save reader</strong>.</div>
+  <div class="box warn"><strong>Keep it fake.</strong> Use only keys you are willing to use on a test system. The key is encrypted on the server and is never shown again. A model still only suggests fields. You must confirm every value yourself.</div>
+
+  <h2>5. Test the mismatch pack (some checks should fail)</h2>
+  <p><a href="/samples/mismatch-invoice.pdf">Download mismatch-invoice.pdf</a> · <a href="/samples/mismatch-packing-list.xlsx">Download mismatch-packing-list.xlsx</a></p>
+  <p>Make a new operation. Upload the two files. Add the same five fields. The importer gross weight in this workbook is <strong>1030</strong>, not 1040.</p>
+  <div class="box see"><strong>Look for these weight cards:</strong>
+    <ul>
+      <li>Gross shipment weight: <span class="pill fail">Fail</span> (1040 on the invoice, 1030 on the packing list).</li>
+      <li>Net shipment weight: <span class="pill pass">Pass</span> (960 = 960).</li>
+      <li>Gross weight versus net plus packaging: <span class="pill fail">Fail</span> (1040 does not equal 960 + 40).</li>
+    </ul>
+    Other cards may be yellow. That is normal.
+  </div>
+  <div class="box do"><strong>Do this:</strong> On a red card, type a short reason, for example <code>The packing list total is wrong. I told the supplier.</code> Click <strong>Record acknowledgment</strong>.</div>
+  <div class="box see"><strong>You should see:</strong> the card says <strong>Acknowledged</strong>.</div>
+
+  <h2>6. Test a scanned PDF and a photo</h2>
+  <p>A scanned PDF is only a picture. It has no text inside. The app should still show the page.</p>
+  <p><a href="/samples/scanned-packing-list.pdf">Download scanned-packing-list.pdf</a> · <a href="/samples/photo-packing-list.jpg">Download photo-packing-list.jpg</a> · <a href="/samples/photo-packing-list.png">Download photo-packing-list.png</a></p>
+  <div class="box do"><strong>Do this:</strong> Upload <code>scanned-packing-list.pdf</code> as <strong>Importer</strong> and <strong>Packing list</strong>. Then add the three importer fields. Drag a box on the picture. The values are 1000, 960, and 40.</div>
+  <div class="box see"><strong>You should see:</strong> the page picture. The text list may be empty. You can still drag on the picture and save the fields.</div>
+  <div class="box do"><strong>Do this:</strong> Repeat with <code>photo-packing-list.jpg</code> or <code>photo-packing-list.png</code>.</div>
+
+  <h2>7. Test other files</h2>
+  <table>
+    <tr><th>File</th><th>What to do</th><th>What you should see</th></tr>
+    <tr><td><a href="/samples/two-page-invoice.pdf">two-page-invoice.pdf</a></td><td>Upload it. Use the page buttons.</td><td>Page 1 and page 2 both open. The numbers are on page 2.</td></tr>
+    <tr><td><a href="/samples/french-invoice.pdf">french-invoice.pdf</a></td><td>Upload it.</td><td>The text shows “Poids brut” and “Poids net”.</td></tr>
+    <tr><td><a href="/samples/formula-packing-list.xlsx">formula-packing-list.xlsx</a></td><td>Upload it. Click cell <code>B5</code>.</td><td>The cell says “Formula value unavailable”. The app does not guess.</td></tr>
+    <tr><td><a href="/samples/encrypted-invoice.pdf">encrypted-invoice.pdf</a></td><td>Upload it.</td><td>A red message: “The document is encrypted. Upload an unlocked copy.”</td></tr>
+    <tr><td><a href="/samples/corrupt-invoice.pdf">corrupt-invoice.pdf</a></td><td>Upload it.</td><td>A red message saying the file cannot be read or is not supported.</td></tr>
+  </table>
+
+  <h2>8. Make and approve the report</h2>
+  <p>Do this on the good pack, or on the mismatch pack after you acknowledge the red cards.</p>
+  <ol class="steps">
+    <li>Click <strong>Preview verification report</strong>.</li>
+    <li>Look at the PDF. It should show the checks and the evidence.</li>
+    <li>Click <strong>Set up MFA</strong>.</li>
+    <li>Open your authenticator app. Add the setup key shown on the page. The app shows a 6-digit code.</li>
+    <li>Type the code. Click <strong>Verify MFA</strong>.</li>
+    <li>Click <strong>Approve report</strong>.</li>
+    <li>Click <strong>Download approved PDF</strong>.</li>
+  </ol>
+  <div class="box see"><strong>You should see:</strong> “Approved” with a date and time. You get a PDF file named <code>verifret-verification-report.pdf</code>.</div>
+  <div class="box tip"><strong>Why MFA?</strong> The app asks for a second proof before it locks the report. This protects the final paper. You only set it up once.</div>
+
+  <h2>9. What to tell us</h2>
+  <p>Send us a short message with these answers:</p>
+  <ul class="check">
+    <li>Your name and which login you used.</li>
+    <li>Which tests worked.</li>
+    <li>Which tests did not work. What did you click? What did you see?</li>
+    <li>Did any red or yellow card look wrong? Which one?</li>
+    <li>Did the scanned PDF or the photo work?</li>
+    <li>Did the Excel cells show the right numbers?</li>
+    <li>Did the report download?</li>
+    <li>How long did it take?</li>
+    <li>Which words were hard to understand?</li>
+    <li>A screenshot if something broke. Do not send real papers.</li>
+  </ul>
+
+  <h2>10. What the colors mean</h2>
+  <table>
+    <tr><th>Color</th><th>Meaning</th></tr>
+    <tr><td><span class="pill pass">Pass</span></td><td>The numbers agree.</td></tr>
+    <tr><td><span class="pill fail">Fail</span></td><td>The numbers do not agree. A person must look.</td></tr>
+    <tr><td><span class="pill needs">Needs input</span></td><td>The app is missing a value or a person must confirm something.</td></tr>
+  </table>
+
+  <h2>11. Limits</h2>
+  <ul>
+    <li>Files must be PDF, XLSX, JPG, or PNG.</li>
+    <li>A file can be at most 10 MB.</li>
+    <li>A PDF can have at most 30 pages.</li>
+    <li>An Excel file can have at most 20 sheets and 5,000 cells.</li>
+  </ul>
+
+  <p class="small">This guide and the sample files are synthetic. Verifret test deployment, December 2026.</p>
+</main>
+</body>
+</html>
