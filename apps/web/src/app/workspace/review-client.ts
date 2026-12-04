@@ -43,6 +43,10 @@ export type FieldRevision = Revision & {
   entered_value: string | null
   entered_unit: string | null
   normalized: string | null
+  extracted_by?: "reviewer" | "model"
+  quote?: string | null
+  confidence?: number | null
+  alternatives?: string[]
 }
 
 export type FieldTarget = { kind: "field"; series_id: string; field: FieldName; scope: string }
@@ -82,6 +86,8 @@ export type Evidence = {
   equation_revision_id: string | null
   equation_expression: string | null
   equation_key: string | null
+  extracted_by?: string | null
+  quote?: string | null
 }
 
 export type Finding = {

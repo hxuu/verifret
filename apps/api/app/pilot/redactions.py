@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import hashlib
 import re
+import unicodedata
 from datetime import datetime
 from typing import Annotated
 from uuid import UUID
@@ -60,6 +61,114 @@ def normalise(term: str) -> str:
     return re.sub(r"\s+", " ", term).strip()
 
 
+# --- Obfuscation-resistant matching ---------------------------------------------------------
+# A document (or a tester) can hide a sensitive term from a naive matcher with case changes,
+# accents, full-width or look-alike letters, invisible characters, or separators between the
+# letters ("A.t.l.a.s", "A t l a s"). Matching therefore runs on a folded copy of the text and
+# maps each hit back to the original characters, so the replacement covers the exact span.
+
+HOMOGLYPHS = str.maketrans({
+    # Cyrillic
+    "а": "a", "в": "b", "е": "e", "ё": "e", "к": "k", "м": "m", "н": "h", "о": "o", "р": "p",
+    "с": "c", "т": "t", "у": "y", "х": "x", "і": "i", "ї": "i", "ј": "j", "ѕ": "s", "ԁ": "d",
+    "һ": "h", "ӏ": "l", "ԛ": "q", "ԝ": "w", "ɡ": "g",
+    # Greek
+    "α": "a", "β": "b", "ε": "e", "η": "n", "ι": "i", "κ": "k", "μ": "u", "ν": "v", "ο": "o",
+    "ρ": "p", "τ": "t", "υ": "u", "χ": "x", "ϲ": "c", "ζ": "z",
+    # Latin look-alikes
+    "ı": "i", "ł": "l", "ø": "o", "đ": "d", "ħ": "h", "ŀ": "l", "ſ": "s",
+})
+LEET = {
+    "a": "a4@", "b": "b8", "e": "e3€", "g": "g9", "i": "i1!|l", "l": "l1|i", "o": "o0",
+    "s": "s5$", "t": "t7+", "z": "z2",
+}
+SEPARATOR = r"[\W_]{0,3}"
+
+
+def fold_char(char: str) -> str:
+    if unicodedata.category(char) == "Cf":  # zero-width spaces, joiners, soft hyphens, bidi marks
+        return ""
+    decomposed = unicodedata.normalize("NFKD", char)
+    stripped = "".join(item for item in decomposed if not unicodedata.combining(item))
+    return stripped.casefold().translate(HOMOGLYPHS)
+
+
+def fold(text: str) -> tuple[str, list[int]]:
+    """Folded text plus, for each folded character, the index of its original character."""
+    out: list[str] = []
+    positions: list[int] = []
+    for index, char in enumerate(text):
+        for item in fold_char(char):
+            out.append(item)
+            positions.append(index)
+    return "".join(out), positions
+
+
+def core(term: str) -> str:
+    folded, _ = fold(term)
+    return "".join(char for char in folded if char.isalnum())
+
+
+def term_regex(term: str) -> str | None:
+    letters = core(term)
+    if len(letters) < 2:
+        return None
+    numeric = letters.isdigit()
+    parts = []
+    for char in letters:
+        variants = char if numeric or char not in LEET else LEET[char]
+        parts.append("[" + "".join(re.escape(item) for item in variants) + "]")
+    body = SEPARATOR.join(parts)
+    if numeric:
+        return rf"(?<!\d){body}(?!\d)"
+    return rf"(?<![^\W_]){body}(?![^\W_])"
+
+
+def variants(term: str) -> list[str]:
+    """The term itself, plus its digits alone when it carries a long number (RC, NIF, IBAN)."""
+    out = [term]
+    digits = "".join(char for char in core(term) if char.isdigit())
+    if len(digits) >= 6 and digits != core(term):
+        out.append(digits)
+    return out
+
+
+def pattern(terms: tuple[str, ...] | list[str]) -> re.Pattern[str] | None:
+    pieces = {item for term in terms for item in (term_regex(value) for value in variants(term)) if item}
+    if not pieces:
+        return None
+    # Longest first so a longer term wins over a term it contains.
+    return re.compile("|".join(sorted(pieces, key=len, reverse=True)))
+
+
+def spans(text: str, terms: tuple[str, ...] | list[str]) -> list[tuple[int, int]]:
+    compiled = pattern(terms)
+    if compiled is None or not text:
+        return []
+    folded, positions = fold(text)
+    found: list[tuple[int, int]] = []
+    for match in compiled.finditer(folded):
+        if match.end() == match.start():
+            continue
+        start, end = positions[match.start()], positions[match.end() - 1] + 1
+        if found and start <= found[-1][1]:
+            found[-1] = (found[-1][0], max(found[-1][1], end))
+        else:
+            found.append((start, end))
+    return found
+
+
+def redact(text: str, terms: tuple[str, ...] | list[str]) -> tuple[str, int]:
+    hits = spans(text, terms)
+    for start, end in reversed(hits):
+        text = text[:start] + PLACEHOLDER + text[end:]
+    return text, len(hits)
+
+
+def contains_term(text: str | None, terms: tuple[str, ...] | list[str]) -> bool:
+    return bool(text) and bool(spans(text, terms))
+
+
 def workspace_terms(session: PilotSession) -> tuple[str, ...]:
     rows = session.db.scalars(select(PilotRedactionTerm.term).where(
         PilotRedactionTerm.workspace_id == session.workspace_id,
@@ -67,30 +176,12 @@ def workspace_terms(session: PilotSession) -> tuple[str, ...]:
     return tuple(rows)
 
 
-def pattern(terms: tuple[str, ...] | list[str]) -> re.Pattern[str] | None:
-    cleaned = sorted({normalise(term) for term in terms if normalise(term)}, key=len, reverse=True)
-    if not cleaned:
-        return None
-    parts = []
-    for term in cleaned:
-        body = r"\s+".join(re.escape(piece) for piece in term.split(" "))
-        # Word-ish boundaries so "SA" does not eat the middle of "VISA".
-        left = r"(?<![\w])" if re.match(r"\w", term) else ""
-        right = r"(?![\w])" if re.search(r"\w$", term) else ""
-        parts.append(f"{left}{body}{right}")
-    return re.compile("|".join(parts), re.IGNORECASE)
-
-
-def redact(text: str, terms: tuple[str, ...] | list[str]) -> tuple[str, int]:
-    compiled = pattern(terms)
-    if compiled is None:
-        return text, 0
-    return compiled.subn(PLACEHOLDER, text)
+MATCHER_VERSION = "2"
 
 
 def fingerprint(terms: tuple[str, ...] | list[str]) -> str:
-    joined = "\0".join(sorted({normalise(term).lower() for term in terms}))
-    return hashlib.sha256(joined.encode("utf-8")).hexdigest() if joined else ""
+    joined = "\0".join(sorted({core(term) for term in terms}))
+    return hashlib.sha256(f"{MATCHER_VERSION}\0{joined}".encode("utf-8")).hexdigest() if joined else ""
 
 
 def _existing(session: PilotSession, term: str, ignore: str | None = None) -> bool:

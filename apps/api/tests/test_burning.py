@@ -10,7 +10,8 @@ from reportlab.pdfgen import canvas
 
 from app.guard import SlidingWindow
 from app.pilot import document_worker
-from app.pilot.llm import _decimal, _ground
+from app.pilot.evidence_text import readings
+from app.pilot.llm import _ground
 from app.pilot.review_types import normalize_value
 
 
@@ -78,9 +79,10 @@ def test_huge_weight_is_refused():
 
 
 def test_thousands_separators_do_not_confuse_values():
-    assert _decimal("1,000") == Decimal("1000")
-    assert _decimal("1.000,50") == Decimal("1000.50")
-    assert _decimal("0,5") == Decimal("0.5")
+    assert readings("1,000") == {Decimal("1.000"), Decimal("1000")}  # ambiguous: both readings, never a guess
+    assert readings("1.000,50") == {Decimal("1000.50")}
+    assert readings("0,5") == {Decimal("0.5")}
+    assert readings("1 040") == {Decimal("1040")}
 
 
 def test_hallucinated_value_is_dropped_even_with_a_real_quote():

@@ -15,9 +15,9 @@ export function Header() {
   return (
     <header className="sticky top-0 z-30 border-b border-border bg-ic-paper/90 backdrop-blur">
       <div className="mx-auto flex h-[72px] max-w-[1240px] items-center justify-between gap-6 px-5 md:px-10">
-        <Link href="/" aria-label="Import Control, accueil">
+        <Link href="/" aria-label="Verifret, accueil">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/brand/logo-horizontal.svg" alt="Import Control" className="h-9 w-auto" />
+          <img src="/brand/logo-horizontal.svg" alt="Verifret" className="h-9 w-auto" />
         </Link>
         <nav aria-label="Principale" className="flex items-center gap-7">
           {site.nav.map((n) => (
@@ -209,7 +209,7 @@ export function Footer() {
     <footer className="bg-ic-ink py-12 text-white/80">
       <div className="mx-auto flex max-w-[1240px] flex-wrap items-end justify-between gap-8 px-5 md:px-10">
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src="/brand/logo-stacked-white.svg" alt="Import Control" className="h-14 w-auto" />
+        <img src="/brand/logo-stacked-white.svg" alt="Verifret" className="h-14 w-auto" />
         <div className="max-w-[36em] text-[0.9375rem]">
           <p>{site.footer.line}</p>
           <p className="mt-2 text-ic-violet-light">{site.footer.demoNote}</p>

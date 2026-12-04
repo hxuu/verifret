@@ -5,7 +5,7 @@ import { DemoSidebar } from "@/components/demo/sidebar"
 import { DemoProvider } from "@/components/demo/store"
 import { ResetButton } from "@/components/demo/reset"
 
-export const metadata: Metadata = { title: "Démo — Import Control", robots: { index: false } }
+export const metadata: Metadata = { title: "Démo — Verifret", robots: { index: false } }
 
 export default function DemoLayout({ children }: { children: React.ReactNode }) {
   return (

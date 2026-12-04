@@ -103,7 +103,7 @@ export default function SensitiveTermsPage() {
   return (
     <>
       <PageHeader eyebrow="Privacy" title="Sensitive terms"
-        intro="Names, references and numbers you never want an external AI reader to see. They are replaced with [REDACTED] before any document text leaves the API. Your stored files, previews and reports are not changed." />
+        intro={<>Names, references and numbers the AI reader must never see. They are replaced with [REDACTED] before any document text is sent, and any AI answer that contains one is withheld. Disguised spellings are caught too: case, accents, look-alike letters, invisible characters, spaced or dotted letters (A.t.l.a.s) and digit swaps (4tl4s). A long number inside a term (RC, NIF, account) is also hidden on its own. Add short forms separately: “Atlas” is not covered by “Atlas Équipement”. Your stored files are not changed.</>} />
 
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
         <div className="grid min-w-0 grid-cols-1 gap-6">

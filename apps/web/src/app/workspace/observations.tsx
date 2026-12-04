@@ -155,7 +155,11 @@ export function DocumentObservations({
     </>}
     {fieldsForDocument.length > 0 && <ul className="grid gap-2" aria-label="Saved field evidence">
       {fieldsForDocument.map((item) => <li key={item.id} className="grid gap-1 rounded-[var(--radius)] border border-border p-3 text-sm">
-        <p className="font-semibold">{fields[item.field]} · {item.scope} · {reviewStatuses[item.status]}</p>
+        <p className="flex flex-wrap items-center gap-2 font-semibold">{fields[item.field]} · {item.scope} · {reviewStatuses[item.status]}
+          {item.extracted_by === "model" && <span className="rounded-full bg-ic-violet-wash px-2 py-0.5 text-xs text-ic-violet">Read by AI{item.confidence ? ` · ${Math.round(item.confidence * 100)}%` : ""}</span>}
+        </p>
+        {item.quote && <p className="text-ic-muted">“{item.quote}”</p>}
+        {item.alternatives && item.alternatives.length > 0 && <p className="text-ic-red">Also stated: {item.alternatives.join(", ")}</p>}
         <p>{sourceLabel(item.source)} · Revision {item.revision}</p>
         {item.original_reading !== null && <p>Original reading · {item.original_reading}</p>}
         {item.entered_value !== null && <p>Reviewed value · {item.entered_value} {item.entered_unit}</p>}

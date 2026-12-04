@@ -33,7 +33,7 @@ export default function CostPage() {
     const csv = "﻿" + rows.map((r) => r.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(";")).join("\n")
     const a = document.createElement("a")
     a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }))
-    a.download = `import-control-IMP-2026-0142-${target}-DEMO.csv`
+    a.download = `verifret-IMP-2026-0142-${target}-DEMO.csv`
     a.click()
     toast.success("Fichier de démonstration téléchargé.")
   }

@@ -32,13 +32,14 @@ from fastapi import HTTPException
 from pydantic import BaseModel, ConfigDict, field_validator
 
 from ..config import settings
+from . import evidence_text as ev
 from .processor import locate_text, ocr_page
-from .redactions import fingerprint as redaction_fingerprint, redact
+from .redactions import contains_term, fingerprint as redaction_fingerprint, redact
 from .review_types import (
     DATE_FIELDS, MONEY_FIELDS, WEIGHT_FIELDS, WEIGHT_UNITS, FieldName, Source, parse_decimal,
 )
 
-PROMPT_VERSION = "2026-12-04.2"
+PROMPT_VERSION = "2026-12-04.3"
 MAX_PAGES = 8
 MAX_TEXT_CHARS = 6000
 MAX_PROPOSALS = 24
@@ -54,8 +55,6 @@ FIELD_HELP = {
     "domiciliation_date": "domiciliation date",
     "transport_issue_date": "transport document issue date",
     "on_board_date": "on-board / shipment date",
-    "stamp_present": "company stamp (present/absent/unclear)",
-    "signature_present": "signature (present/absent/unclear)",
     "document_reference": "document or invoice reference",
     "declared_amount": "declared invoice amount",
     "component_amount": "one component of the amount",
@@ -126,6 +125,7 @@ class SuggestionResult(BaseModel):
     cached: bool = False
     fallback_reason: str | None = None
     redacted: int = 0
+    withheld: int = 0
     suggestions: tuple[Suggestion, ...] = ()
 
 
@@ -159,6 +159,11 @@ def _document_text(preview: dict, texts: dict[int, str] | None = None) -> str:
     return text[:MAX_TEXT_CHARS]
 
 
+def _inert(text: str) -> str:
+    """Document text cannot close or reopen the <document> block: angle brackets become look-alikes."""
+    return text.replace("<", "\u2039").replace(">", "\u203a")
+
+
 def _prompt(text: str) -> str:
     field_lines = "\n".join(f"- {name}: {help_text}" for name, help_text in FIELD_HELP.items())
     return f"""You extract declared shipment facts from shipping paperwork.
@@ -169,6 +174,8 @@ Only classify and copy text that is present.
 
 Rules:
 - Return only facts explicitly written in the text.
+- [REDACTED] marks text the owner withheld. Never guess, reconstruct or describe it, and never
+  quote a span that contains it.
 - Do not calculate, infer, convert units, or invent a missing value.
 - Copy an exact quote, character for character, from the text. Keep the number
   and its unit in the quote when a unit is printed.
@@ -182,7 +189,7 @@ Fields:
 {field_lines}
 
 <document>
-{text}
+{_inert(text)}
 </document>
 
 Return only the JSON object required by the schema."""
@@ -395,7 +402,30 @@ STUB_LABELS = (
     ("declared_amount", r"declared\s+amount|invoice\s+total|total\s+amount|montant"),
     ("document_reference", r"invoice\s+(?:no|number|reference)|document\s+reference|reference"),
 )
-NUMBER = re.compile(r"(?<!\d)(\d{1,13}(?:[.,]\d{1,6})?)\s*(kg|g|t|lb)?", re.IGNORECASE)
+
+
+def _stub_value(field: str, tail: str) -> dict | None:
+    """First number in `tail` that is written with a unit (weights) or a currency (amounts)."""
+    for match in ev.NUMBER.finditer(tail):
+        options = ev.readings(match.group(1))
+        if len(options) != 1:
+            continue
+        window = tail[match.start(): match.end() + 8]
+        before = tail[max(0, match.start() - 8): match.start()]
+        if field in WEIGHT_FIELDS:
+            units = ev.weight_units_in(window[len(match.group(1)):])
+            if units:
+                unit = units.pop()
+                end = match.end() + 8
+                return {"value": format(options.pop(), "f"), "unit": unit, "quote": tail[match.start():end].strip()}
+        elif field in MONEY_FIELDS:
+            codes = ev.currencies_in(before) | ev.currencies_in(window[len(match.group(1)):])
+            if codes:
+                return {"value": format(options.pop(), "f"), "unit": codes.pop(),
+                        "quote": tail[max(0, match.start() - 8): match.end() + 8].strip()}
+        else:
+            return {"value": match.group(1), "unit": None, "quote": match.group(1)}
+    return None
 
 
 def _stub_proposals(preview: dict, texts: dict[int, str] | None = None) -> list[dict]:
@@ -409,14 +439,10 @@ def _stub_proposals(preview: dict, texts: dict[int, str] | None = None) -> list[
             if not match:
                 continue
             tail = text[match.end(): match.end() + 80]
-            number = NUMBER.search(tail)
-            if number:
-                quote = number.group(0).strip()
-                proposals.append({
-                    "field": field, "value": number.group(1), "unit": (number.group(2) or "").lower() or None,
-                    "quote": quote, "page": page.get("page"), "sheet": None, "cell": None,
-                    "confidence": 0.5,
-                })
+            proposal = _stub_value(field, tail)
+            if proposal:
+                proposals.append({**proposal, "field": field, "page": page.get("page"), "sheet": None,
+                                  "cell": None, "confidence": 0.5})
     for sheet in _sheets(preview):
         cells = [cell for cell in (sheet.get("cells") or []) if cell.get("state") == "readable"]
         by_ref = {(cell.get("cell") or ""): cell for cell in cells}
@@ -436,43 +462,14 @@ def _stub_proposals(preview: dict, texts: dict[int, str] | None = None) -> list[
                 neighbour = by_ref.get(next_ref)
                 unit_cell = by_ref.get(unit_ref)
                 if neighbour and neighbour.get("value") is not None:
-                    unit = str(unit_cell.get("value") or "").strip().lower() if unit_cell else None
+                    unit = ev.weight_unit(str(unit_cell.get("value") or "")) if unit_cell else None
                     proposals.append({
                         "field": field, "value": str(neighbour["value"]),
-                        "unit": unit if unit in WEIGHT_UNITS else None,
+                        "unit": unit,
                         "quote": str(neighbour["value"]), "page": None,
                         "sheet": sheet.get("name"), "cell": next_ref, "confidence": 0.5,
                     })
     return proposals
-
-
-def _number_in(quote: str) -> str | None:
-    match = NUMBER.search(quote)
-    return match.group(1) if match else None
-
-
-def _decimal(text: str):
-    """Read a written number without guessing across thousands separators."""
-    written = text.strip().replace(" ", "").replace("\u00a0", "")
-    if "," in written and "." in written:
-        if written.rfind(",") > written.rfind("."):
-            written = written.replace(".", "").replace(",", ".")
-        else:
-            written = written.replace(",", "")
-    elif "," in written:
-        head, _, tail = written.rpartition(",")
-        written = written.replace(",", "") if len(tail) == 3 and head else written.replace(",", ".")
-    return parse_decimal(written)
-
-
-def _same_number(value: str, quote: str) -> bool:
-    written = _number_in(quote)
-    if written is None:
-        return False
-    try:
-        return _decimal(value) == _decimal(written)
-    except ValueError:
-        return False
 
 
 def _page_texts(preview: dict, original: bytes | None, ocr_used: list[int]) -> dict[int, str]:
@@ -492,45 +489,52 @@ def _page_texts(preview: dict, original: bytes | None, ocr_used: list[int]) -> d
 def _ground(
     proposal: dict, preview: dict, original: bytes | None, texts: dict[int, str], ocr_used: list[int],
 ) -> Suggestion | None:
+    """Keep a proposal only when its own quote states the same fact. Never repair a proposal."""
     field = proposal.get("field")
     if field not in FIELD_HELP:
-        return None
+        return None  # includes stamp/signature: a text span cannot prove a physical mark
     quote = _clean(str(proposal.get("quote") or ""))[:MAX_QUOTE]
     value = str(proposal.get("value") or "").strip()[:64]
-    unit = (str(proposal.get("unit") or "").strip().lower() or None)
-    if not quote or not value:
+    raw_unit = proposal.get("unit")
+    if not quote or not value or PLACEHOLDER_TEXT in quote or PLACEHOLDER_TEXT in value:
         return None
 
+    unit: str | None = None
+    number = None
+    when = None
     if field in WEIGHT_FIELDS:
+        unit = ev.weight_unit(str(raw_unit or ""))
         if unit not in WEIGHT_UNITS:
             return None
-        try:
-            _decimal(value)
-        except ValueError:
-            return None
-        if not _same_number(value, quote):
+        number = _value_decimal(value)
+        if number is None:
             return None
     elif field in MONEY_FIELDS:
-        if not unit or not re.fullmatch(r"[A-Z]{3}", unit.upper()):
+        unit = ev.currency(str(raw_unit or ""))
+        if unit is None:
             return None
-        unit = unit.upper()
-        try:
-            _decimal(value)
-        except ValueError:
-            return None
-        # A money amount must be printed as a number in the quote. Written-out
-        # words are not enough: that is how an injected "report seven hundred…"
-        # sentence would otherwise smuggle in an invented figure.
-        if _number_in(quote) is None or not _same_number(value, quote):
+        number = _value_decimal(value)
+        if number is None:
             return None
     elif field in DATE_FIELDS:
         try:
-            date.fromisoformat(value)
+            when = date.fromisoformat(value)
         except ValueError:
             return None
-    elif field.endswith("_present"):
-        if value.lower() not in {"present", "absent", "unclear"}:
-            return None
+
+    def states(text: str, structured: bool) -> bool:
+        """Does this text state the proposed value? `structured` = a workbook cell, which has no unit."""
+        if field in WEIGHT_FIELDS:
+            if structured:
+                return number in ev.numbers_in(text)
+            return number in ev.quantities_in(text, unit)
+        if field in MONEY_FIELDS:
+            if structured:
+                return number in ev.numbers_in(text)
+            return number in ev.amounts_in(text, unit)
+        if field in DATE_FIELDS:
+            return when in ev.dates_in(text)
+        return _folded(value) in _folded(text)
 
     try:
         confidence = float(proposal.get("confidence") or 0)
@@ -545,34 +549,36 @@ def _ground(
             page_number = int(page_number) if page_number is not None else None
         except (TypeError, ValueError):
             page_number = None
-        if page_number not in texts:
-            page_number = next((number for number, text in texts.items() if quote in text or quote.lower() in text.lower()), None)
-        if page_number is not None:
-            text = texts[page_number]
-            if quote not in text and quote.lower() not in text.lower():
-                return None
-            if original is not None:
-                box = locate_text(original, page_number, quote)
-                if box is not None:
-                    source = {"format": "pdf", "page": page_number, "box": box}
-                else:
-                    needs_region = True
+        cleaned = {number_: _clean(text).lower() for number_, text in texts.items()}
+        needle = quote.lower()
+        if page_number not in cleaned or needle not in cleaned[page_number]:
+            page_number = next((key for key, text in cleaned.items() if needle in text), None)
+        if page_number is None or not states(quote, structured=False):
+            return None
+        if original is not None:
+            box = locate_text(original, page_number, quote)
+            if box is not None:
+                source = {"format": "pdf", "page": page_number, "box": box}
             else:
                 needs_region = True
         else:
-            return None
+            needs_region = True
     elif _sheets(preview):
         sheet_name = str(proposal.get("sheet") or "").strip()
         cell_ref = str(proposal.get("cell") or "").strip().upper()
         sheet = next((item for item in _sheets(preview) if item.get("name") == sheet_name), None)
         if sheet is None or not re.fullmatch(r"[A-Z]{1,3}[1-9][0-9]{0,3}", cell_ref):
             return None
-        cell = next((item for item in (sheet.get("cells") or []) if item.get("cell") == cell_ref), None)
-        if cell is None or cell.get("state") != "readable":
+        cells = {item.get("cell"): item for item in (sheet.get("cells") or []) if item.get("state") == "readable"}
+        cell = cells.get(cell_ref)
+        if cell is None:
             return None
         cell_value = _clean(str(cell.get("value") or ""))
-        if quote.lower() not in cell_value.lower() and value.lower() not in cell_value.lower():
+        if not states(cell_value, structured=True):
             return None
+        if unit is not None and not _cell_unit_agrees(cells, cell_ref, cell_value, unit, field):
+            return None
+        quote = cell_value[:MAX_QUOTE]
         source = {"format": "xlsx", "sheet": sheet_name, "cell": cell_ref}
     else:
         return None
@@ -584,6 +590,37 @@ def _ground(
         confidence=confidence, source=source, needs_region=needs_region,
         rationale="OCR text" if page_number in ocr_used else "",
     )
+
+
+PLACEHOLDER_TEXT = "[REDACTED]"
+
+
+def _folded(text: str) -> str:
+    return re.sub(r"[\W_]+", "", text.casefold())
+
+
+def _value_decimal(value: str):
+    options = ev.readings(value.strip())
+    return next(iter(options)) if len(options) == 1 else None
+
+
+def _cell_unit_agrees(cells: dict, ref: str, cell_value: str, unit: str, field: str) -> bool:
+    """A workbook number has no unit. Look at its own row and the header cells above it:
+    if they name a unit or currency, it must be the proposed one."""
+    match = re.fullmatch(r"([A-Z]{1,3})([0-9]+)", ref)
+    column, row = match.group(1), int(match.group(2))
+    nearby = [cell_value]
+    for item in cells.values():
+        other = re.fullmatch(r"([A-Z]{1,3})([0-9]+)", str(item.get("cell") or ""))
+        if not other:
+            continue
+        same_row = int(other.group(2)) == row
+        header = other.group(1) == column and row - 6 <= int(other.group(2)) < row
+        if same_row or header:
+            nearby.append(str(item.get("value") or ""))
+    text = " ".join(nearby)
+    named = ev.weight_units_in(text) if field in WEIGHT_FIELDS else ev.currencies_in(text)
+    return not named or unit in named
 
 
 def _cache_path(key: str) -> Path:
@@ -642,18 +679,24 @@ def suggest_fields(
                 used, model = "codex", provider.model or settings.llm_model
         except BackendError as exc:
             if backend != "auto":
-                raise HTTPException(503, f"Field suggestions are unavailable: {exc}") from None
+                raise HTTPException(503, f"Field suggestions are unavailable: {redact(str(exc), redactions)[0]}") from None
             proposals = _stub_proposals(preview, texts)
-            used, fallback_reason = "stub", str(exc)
+            used, fallback_reason = "stub", redact(str(exc), redactions)[0]
     else:
         proposals = _stub_proposals(preview, texts)
         used = "stub"
 
     grounded: list[Suggestion] = []
     seen: set[tuple[str, str]] = set()
+    withheld = 0
     for proposal in proposals:
         suggestion = _ground(proposal, preview, original, texts, ocr_used)
         if suggestion is None:
+            continue
+        # Output guard: nothing that matches a sensitive term ever leaves this function,
+        # even when it is grounded in the owner's own document.
+        if redactions and any(contains_term(text, redactions) for text in (suggestion.quote, suggestion.value)):
+            withheld += 1
             continue
         identity = (suggestion.field, suggestion.value)
         if identity in seen:
@@ -665,7 +708,7 @@ def suggest_fields(
 
     result = SuggestionResult(
         backend=used, model=model, cached=False, fallback_reason=fallback_reason,
-        redacted=redacted, suggestions=tuple(grounded),
+        redacted=redacted, withheld=withheld, suggestions=tuple(grounded),
     )
     try:
         cache.write_text(result.model_dump_json(), encoding="utf-8")

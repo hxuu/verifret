@@ -182,6 +182,7 @@ export function OperationDocuments({ token, operation, onChanged }: {
           </section>
         </Panel>
       </div>
+      <VerificationResults token={token} operationPath={operationPath} onEvidence={showEvidence} onChanged={revised} />
       {document && (
         <section ref={preview} className={cn(ui.card, "grid scroll-mt-20 gap-4 p-5 sm:p-6")}>
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -199,7 +200,6 @@ export function OperationDocuments({ token, operation, onChanged }: {
           </div>
         </section>
       )}
-      <VerificationResults token={token} operationPath={operationPath} onEvidence={showEvidence} />
     </section>
   )
 }

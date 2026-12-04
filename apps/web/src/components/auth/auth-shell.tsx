@@ -43,9 +43,9 @@ export function AuthShell({ eyebrow, title, intro, children, footer, stamp = "co
       <aside className="relative hidden overflow-hidden bg-ic-ink text-white lg:flex lg:flex-col">
         <DotPattern width={22} height={22} cr={1.1} className="text-white/10 [mask-image:radial-gradient(70%_60%_at_30%_40%,white,transparent)]" />
         <div className="relative z-10 flex items-center justify-between px-10 pt-9">
-          <Link href="/" aria-label="Import Control, accueil">
+          <Link href="/" aria-label="Verifret, accueil">
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/brand/logo-horizontal-on-ink.svg" alt="Import Control" className="h-9 w-auto" />
+            <img src="/brand/logo-horizontal-on-ink.svg" alt="Verifret" className="h-9 w-auto" />
           </Link>
           <span className="rounded-full border border-white/20 px-3 py-1 text-xs tracking-wide text-white/70 uppercase">Synthetic pilot</span>
         </div>
@@ -86,9 +86,9 @@ export function AuthShell({ eyebrow, title, intro, children, footer, stamp = "co
 
       <main className="relative flex flex-col">
         <div className="flex items-center justify-between px-5 pt-6 md:px-10 lg:justify-end">
-          <Link href="/" className="lg:hidden" aria-label="Import Control, accueil">
+          <Link href="/" className="lg:hidden" aria-label="Verifret, accueil">
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/brand/logo-horizontal.svg" alt="Import Control" className="h-8 w-auto" />
+            <img src="/brand/logo-horizontal.svg" alt="Verifret" className="h-8 w-auto" />
           </Link>
           <Link href="/" className="text-sm font-medium text-ic-muted hover:text-ic-ink hover:underline hover:underline-offset-4">← Back to the site</Link>
         </div>

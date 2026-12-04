@@ -86,6 +86,12 @@ class FieldRevision(Shape):
     status: ReviewStatus
     reviewer_id: str
     created_at: datetime
+    # Provenance for automatic extraction. Older runs stored without these keys stay valid.
+    extracted_by: Literal["reviewer", "model"] = "reviewer"
+    quote: str | None = None
+    confidence: float | None = None
+    alternatives: tuple[str, ...] = ()
+    excluded_reason: str | None = None
 
 
 class FieldTarget(Shape):
@@ -163,6 +169,8 @@ class Evidence(Shape):
     equation_revision_id: str | None = None
     equation_expression: str | None = None
     equation_key: str | None = None
+    extracted_by: str | None = None
+    quote: str | None = None
 
 
 class Snapshot(Shape):
@@ -188,6 +196,7 @@ class Snapshot(Shape):
                 **location, **source, field=observation.field, scope=observation.scope,
                 entered_value=observation.entered_value, entered_unit=observation.entered_unit,
                 normalized=observation.normalized, field_revision_id=observation.id,
+                extracted_by=observation.extracted_by, quote=observation.quote,
             )
         return Evidence(
             **location, **source, equation_revision_id=observation.id,
@@ -256,6 +265,10 @@ def select_field(candidates: list[FieldRevision]) -> tuple[FieldRevision | None,
     if not active:
         return None, "missing"
     if len(active) != 1:
+        # Several observations that state exactly the same confirmed value agree; use the first.
+        values = {item.normalized for item in active if item.status == "confirmed"}
+        if len(values) == 1 and None not in values and all(item.status == "confirmed" for item in active):
+            return active[0], None
         return None, "competing observations"
     observation = active[0]
     if observation.status != "confirmed" or observation.normalized is None:

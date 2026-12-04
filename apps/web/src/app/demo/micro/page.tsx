@@ -113,7 +113,7 @@ export default function MicroPage() {
         <Card className="relative">
           <CardHeader>
             <CardTitle className="font-semi text-lg font-bold">Déclaration préalable</CardTitle>
-            <CardDescription>Vous déclarez vous-même sur la plateforme officielle, avant l&apos;entrée sur le territoire douanier. Import Control prépare la fiche et enregistre la référence.</CardDescription>
+            <CardDescription>Vous déclarez vous-même sur la plateforme officielle, avant l&apos;entrée sur le territoire douanier. Verifret prépare la fiche et enregistre la référence.</CardDescription>
           </CardHeader>
           {s.worksheet === "recorded" && <Stamp src="/brand/seal-conforme.svg" alt="Conforme" className="absolute top-4 right-4 w-24" />}
           <CardContent className="grid gap-4">

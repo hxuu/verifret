@@ -35,7 +35,7 @@ export function Flow() {
         </div>
         <div ref={hub} className="z-10 grid size-28 place-items-center rounded-full border-2 border-ic-ink bg-white shadow-[0_0_0_10px_var(--ic-violet-wash)] md:size-36">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/brand/mark.svg" alt="Import Control" className="w-20 md:w-24" />
+          <img src="/brand/mark.svg" alt="Verifret" className="w-20 md:w-24" />
         </div>
         <div className="grid gap-4">
           {f.outputs.map((o, i) => {

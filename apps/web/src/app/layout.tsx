@@ -14,9 +14,9 @@ const archivo = localFont({
 })
 
 export const metadata: Metadata = {
-  title: "Import Control — votre dossier d'importation, accepté du premier coup",
+  title: "Verifret — votre dossier d'importation, accepté du premier coup",
   description:
-    "Import Control vérifie proformas, factures, connaissements et relevés bancaires avant la banque et avant le port. Votre transitaire reste votre transitaire.",
+    "Verifret vérifie proformas, factures, connaissements et relevés bancaires avant la banque et avant le port. Votre transitaire reste votre transitaire.",
 }
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

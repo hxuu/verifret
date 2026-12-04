@@ -90,7 +90,7 @@ export function WorkspaceShell({ children }: { children: React.ReactNode }) {
       <div className="grid min-h-svh place-items-center bg-ic-paper" role="status">
         <div className="grid w-72 gap-3">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/brand/logo-horizontal.svg" alt="Import Control" className="mx-auto mb-3 h-9 w-auto" />
+          <img src="/brand/logo-horizontal.svg" alt="Verifret" className="mx-auto mb-3 h-9 w-auto" />
           <Skeleton className="h-3 w-full" /><Skeleton className="h-3 w-4/5" /><Skeleton className="h-3 w-2/3" />
           <p className="mt-2 flex items-center justify-center gap-2 text-sm text-ic-muted"><Loader2 className="size-4 animate-spin" />Opening your workspace…</p>
         </div>
@@ -147,9 +147,9 @@ function WorkspaceSidebar({ account, path, onSignOut }: { account: Account; path
       <SidebarHeader className="px-3 pt-4 pb-2">
         <Link href="/" className="flex items-center" aria-label="Back to the site">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/brand/logo-horizontal-on-ink.svg" alt="Import Control" className="h-8 w-auto group-data-[collapsible=icon]:hidden" />
+          <img src="/brand/logo-horizontal-on-ink.svg" alt="Verifret" className="h-8 w-auto group-data-[collapsible=icon]:hidden" />
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/brand/mark-white.svg" alt="Import Control" className="hidden w-8 group-data-[collapsible=icon]:block" />
+          <img src="/brand/mark-white.svg" alt="Verifret" className="hidden w-8 group-data-[collapsible=icon]:block" />
         </Link>
       </SidebarHeader>
       <SidebarContent>

@@ -1,4 +1,4 @@
-# Import Control
+# Verifret
 
 AI pre-clearance and ERP bridge for Algerian importers. Monorepo, built in increments.
 
@@ -106,4 +106,3 @@ The local CLI uses file selection and manual confirmation. The application workf
 6. **MCP code mode** copilot.
 
 All data is synthetic in this scope (CON-007).
-# verifret

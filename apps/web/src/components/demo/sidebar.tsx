@@ -23,9 +23,9 @@ export function DemoSidebar() {
       <SidebarHeader className="px-3 pt-4 pb-2">
         <Link href="/" className="flex items-center" aria-label="Retour au site">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/brand/logo-horizontal-on-ink.svg" alt="Import Control" className="h-8 w-auto group-data-[collapsible=icon]:hidden" />
+          <img src="/brand/logo-horizontal-on-ink.svg" alt="Verifret" className="h-8 w-auto group-data-[collapsible=icon]:hidden" />
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/brand/mark-white.svg" alt="Import Control" className="hidden w-8 group-data-[collapsible=icon]:block" />
+          <img src="/brand/mark-white.svg" alt="Verifret" className="hidden w-8 group-data-[collapsible=icon]:block" />
         </Link>
       </SidebarHeader>
       <SidebarContent>

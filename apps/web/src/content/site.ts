@@ -13,7 +13,7 @@ export const site = {
   hero: {
     title: "Votre dossier d'importation, accepté du premier coup.",
     subtitle:
-      "Par la banque à la domiciliation, par la douane à l'arrivée. Import Control lit vos proformas, factures, connaissements et relevés, applique chaque règle et vous rend un dossier prêt à signer, avec la preuve de chaque anomalie. Vous approuvez, votre transitaire déclare.",
+      "Par la banque à la domiciliation, par la douane à l'arrivée. Verifret lit vos proformas, factures, connaissements et relevés, applique chaque règle et vous rend un dossier prêt à signer, avec la preuve de chaque anomalie. Vous approuvez, votre transitaire déclare.",
     primary: { label: "Ouvrir la démo", href: "/demo" },
     secondary: { label: "Faire auditer un dossier", href: "#audit" },
     proof: "Chaque alerte cite la règle et la ligne exacte du document.",
@@ -123,7 +123,7 @@ export const site = {
     title: "Quatre étapes, et vous gardez la main à chacune.",
     items: [
       { who: "Vous", kind: "you", title: "Déposez vos documents", text: "PDF, scans, photos, Excel, en français, anglais, arabe ou chinois." },
-      { who: "Import Control", kind: "us", title: "Nous lisons et vérifions", text: "Chaque valeur est extraite avec sa position dans le document, puis comparée à des règles écrites et versionnées." },
+      { who: "Verifret", kind: "us", title: "Nous lisons et vérifions", text: "Chaque valeur est extraite avec sa position dans le document, puis comparée à des règles écrites et versionnées." },
       { who: "Vous", kind: "you", title: "Vous approuvez et signez", text: "Rapport, formulaires, courriels au fournisseur : rien ne part sans votre clic." },
       { who: "Banque et transitaire", kind: "them", title: "Ils décident, sur un dossier propre", text: "La banque domicilie, le transitaire déclare sur ALCES. Nous ne faisons ni l'un ni l'autre." },
     ],
@@ -187,7 +187,7 @@ export const site = {
     risk: "Premier dossier audité sans frais.",
   },
   footer: {
-    line: "Import Control prépare et vérifie. La banque domicilie, le transitaire déclare, vous décidez.",
+    line: "Verifret prépare et vérifie. La banque domicilie, le transitaire déclare, vous décidez.",
     demoNote: "Les noms, montants et documents montrés sur ce site sont fictifs.",
   },
 } as const

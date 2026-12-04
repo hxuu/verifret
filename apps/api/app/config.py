@@ -7,7 +7,7 @@ class Settings(BaseSettings):
     """Read from environment variables or apps/api/.env (see .env.example)."""
     model_config = SettingsConfigDict(env_file=".env", env_prefix="IC_", extra="ignore")
 
-    database_url: str = "sqlite:///./import_control_dev.db"
+    database_url: str = "sqlite:///./verifret_dev.db"
     enable_legacy_api: bool = False
     reviewed_rule_pack_path: Path | None = None
     supabase_url: str = ""

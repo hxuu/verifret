@@ -166,7 +166,7 @@ export function FinalCta() {
           </div>
         </div>
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src="/brand/seal-conforme.svg" alt="Cachet Import Control : conforme" className="final-stamp ink-texture w-[min(300px,70%)] rotate-[8deg] justify-self-center opacity-95" />
+        <img src="/brand/seal-conforme.svg" alt="Cachet Verifret : conforme" className="final-stamp ink-texture w-[min(300px,70%)] rotate-[8deg] justify-self-center opacity-95" />
       </div>
     </section>
   )
