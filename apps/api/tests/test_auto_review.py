@@ -282,3 +282,37 @@ def test_preview_shows_what_the_reader_receives(procedure):
     client.post("/api/pilot/redactions", json={"terms": TERMS})
     result = client.post("/api/pilot/redactions/preview", json={"text": "\n".join(row[0] for row in HOSTILE[1:4])}).json()
     assert result["replacements"] == 3 and not contains_term(result["text"], TERMS)
+
+
+def test_only_documents_of_the_same_procedure_are_compared(procedure):
+    client, path, reader = procedure
+    other = client.post("/api/pilot/operations", json={"title": "Another procedure", "company": "Co"}).json()
+    other_path = f"/api/pilot/operations/{other['id']}"
+    upload(client, path, book([["DOC-A"], ["Gross", 1040, "kg"]]), "a.xlsx")
+    upload(client, path, book([["DOC-B"], ["Gross", 1040, "kg"]]), "b.xlsx", "importer")
+    upload(client, other_path, book([["DOC-C"], ["Gross", 5000, "kg"]]), "c-other-procedure.xlsx")
+    reader.scripts = {"A": [fact("gross_weight", "1040", "kg", "B2")], "B": [fact("gross_weight", "1040", "kg", "B2")],
+                      "C": [fact("gross_weight", "5000", "kg", "B2")]}
+    first = client.post(f"{path}/auto-review").json()
+    assert {item["filename"] for item in first["documents"]} == {"a.xlsx", "b.xlsx"}
+    gross = findings_by_key(first)["procedure:agree:gross_weight"]
+    assert gross["status"] == "pass" and "c-other-procedure.xlsx" not in json.dumps(gross)
+    second = client.post(f"{other_path}/auto-review").json()
+    assert [item["filename"] for item in second["documents"]] == ["c-other-procedure.xlsx"]
+    assert "procedure:agree:gross_weight" not in findings_by_key(second)  # nothing in its own procedure to compare with
+
+
+def test_only_the_current_version_of_a_document_is_compared(procedure):
+    client, path, reader = procedure
+    upload(client, path, book([["DOC-A"], ["Gross", 1040, "kg"]]), "a.xlsx")
+    old = upload(client, path, book([["DOC-B"], ["Gross", 9999, "kg"]]), "b-v1.xlsx", "importer")
+    response = client.post(f"{path}/documents", content=book([["DOC-B"], ["Gross", 1040, "kg"]]), headers={
+        "Content-Type": "application/octet-stream",
+        "X-Document-Metadata": quote(json.dumps({"filename": "b-v2.xlsx", "origin": "importer",
+                                                 "document_type": "packing_list", "replaces": old["id"]})),
+    })
+    assert response.status_code == 201, response.text
+    reader.scripts = {"A": [fact("gross_weight", "1040", "kg", "B2")], "B": [fact("gross_weight", "1040", "kg", "B2")]}
+    review = client.post(f"{path}/auto-review").json()
+    assert {item["filename"] for item in review["documents"]} == {"a.xlsx", "b-v2.xlsx"}
+    assert findings_by_key(review)["procedure:agree:gross_weight"]["status"] == "pass"
