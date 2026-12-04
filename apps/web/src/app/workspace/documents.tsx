@@ -106,9 +106,9 @@ export function OperationDocuments({ token, operation }: { token: string; operat
             {isCurrent && !replacement && <button type="button" className="underline"
               onClick={() => setReplacement(document)}>Replace document</button>}
           </div>
-          <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-            <DocumentPreview key={document.id} token={token} path={path} document={document} source={source} onSource={setSource} />
-            <DocumentObservations key={document.id} token={token} operationPath={operationPath} document={document}
+          <div key={document.id} className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+            <DocumentPreview token={token} path={path} document={document} source={source} onSource={setSource} />
+            <DocumentObservations token={token} operationPath={operationPath} document={document}
               source={source} onSource={setSource} snapshot={snapshot} readOnly={!isCurrent} onSaved={revised} />
           </div>
         </section>
