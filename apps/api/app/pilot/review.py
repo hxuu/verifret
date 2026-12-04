@@ -3,6 +3,7 @@
 from decimal import Decimal
 
 from ..rules.reconciliation import compare_amounts
+from .chronology import evaluate_chronology
 from .equations import evaluate_equations
 from .review_types import (
     SYNTHETIC_VERSION, WEIGHT_TOLERANCE_BPS, FieldRevision, Finding, Snapshot, decimal_text, select_field,
@@ -60,4 +61,4 @@ def evaluate_weights(snapshot: Snapshot) -> tuple[Finding, ...]:
 
 
 def evaluate_snapshot(snapshot: Snapshot) -> tuple[Finding, ...]:
-    return (*evaluate_weights(snapshot), *evaluate_equations(snapshot))
+    return (evaluate_chronology(snapshot), *evaluate_weights(snapshot), *evaluate_equations(snapshot))
