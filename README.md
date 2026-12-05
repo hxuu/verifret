@@ -1,37 +1,77 @@
+<img src="apps/web/public/brand/logo-horizontal.svg" alt="Verifret" width="280">
+
 # Verifret
 
-AI pre-clearance and ERP bridge for Algerian importers. Monorepo, built in increments.
+Verifret is an AI-assisted pre-clearance and ERP bridge for Algerian importers. The public demo walks through bank readiness, document audit, landed cost, and micro-import checks using sample data. The signed-in verification pilot lets reviewers upload sea-import documents, confirm evidence, review findings, and approve a PDF report with MFA.
 
-```
-apps/web   Next.js 16, TypeScript, Tailwind 4, shadcn/ui (Base UI), Magic UI, GSAP 3.15
-apps/api   FastAPI, SQLAlchemy 2, PostgreSQL 16 (SQLite for local tests)
-```
+> [!NOTE]
+> Use synthetic documents in this pilot. The [sample packets](apps/web/public/samples/README.md) include scenarios for trying the verification workflow.
 
-## Run it
+## Install and run locally
 
-**Frontend** (site + demo, no backend needed):
+Use Node.js 22 or later with npm for the web app, and Python 3 with venv and pip for the API. Clone the repository and run the web app from the checkout:
 
 ```bash
-cd apps/web
-npm install
-npm run dev          # http://localhost:3000  and  http://localhost:3000/demo
+git clone https://github.com/hxuu/verifret.git
+cd verifret/apps/web
+npm ci
+npm run dev
 ```
 
-**Backend**:
+Open [the landing page](http://localhost:3000) or [the public demo](http://localhost:3000/demo). Both run without an API or Supabase account.
+
+In a second terminal, run the API from the repository root:
 
 ```bash
 cd apps/api
-python3 -m venv .venv && source .venv/bin/activate
-pip install -r requirements.txt
-python -m pytest -q
-uvicorn app.main:app --reload --port 8000   # http://localhost:8000/docs
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+python -m uvicorn app.main:app --port 8000
 ```
 
-With PostgreSQL instead of SQLite: `docker compose up -d` at the root, then `cp apps/api/.env.example apps/api/.env`.
+Run `curl -fsS http://localhost:8000/api/health` and look for `"status":"ok"`. The default API configuration uses SQLite. For standalone PostgreSQL development, run `docker compose up -d` from the root and copy the API environment example. Enable Swagger locally with `IC_ENABLE_DOCS=true` and open [the API docs](http://localhost:8000/docs).
 
-## Private verification pilot
+## Environment variables and signed-in workspace
 
-Reviewers create an account at `/signup` (or accept an invitation), sign in at `/login`, and use `/workspace` to verify synthetic sea-import documents and approve a PDF with MFA. Administrators manage accounts under **Accounts & access**. **Sensitive terms** lists words that are replaced with `[REDACTED]` before any text reaches an external AI reader. The workspace supports PDF, XLSX, JPEG, and PNG. [Pilot setup](docs/pilot-setup.md) · [Acceptance results](docs/pilot-acceptance.md)
+Copy the templates from the repository root before configuring the pilot:
+
+```bash
+cp apps/web/.env.example apps/web/.env.local
+cp apps/api/.env.example apps/api/.env
+```
+
+| Template | Configuration |
+| --- | --- |
+| [Web](apps/web/.env.example) | Set the browser-reachable API URL and the Supabase project URL and publishable key. |
+| [API](apps/api/.env.example) | Set the Supabase PostgreSQL URL, Supabase Auth settings, allowed web origin, and extraction options. Keep the service-role key and extraction secrets on the API host. The example database URL targets Docker Compose and needs to be replaced for the signed-in pilot. |
+
+Follow the [pilot setup guide](docs/pilot-setup.md) to start Supabase, apply migrations, configure authentication and document parsing, and run the browser acceptance suite. Then sign in at `/login` and open `/workspace`. Reviewers can use PDF, XLSX, JPEG, and PNG documents up to 10 MiB. Workspace sensitive terms are redacted before text is sent to an external AI reader.
+
+## Verify the project
+
+Run these checks from the indicated directories after installing dependencies:
+
+| Directory | Command | Coverage |
+| --- | --- | --- |
+| `apps/web` | `npm run lint` | ESLint |
+| `apps/web` | `npm run build` | Production build and TypeScript checks |
+| `apps/api` | `python -m pytest -q` | API, account, document review, and rule tests |
+
+For a manual demo check, open `/demo`, navigate between bank readiness, audit, cost, and micro-import, then select **Recommencer** to reset the demo. See the [team test guide](docs/team-test-guide.md) and [recorded pilot acceptance results](docs/pilot-acceptance.md) for the signed-in flow.
+
+## Libraries and reused components
+
+| Area | Libraries and upstream components |
+| --- | --- |
+| Web | Next.js, React, TypeScript, Tailwind CSS, and the create-next-app scaffold |
+| UI and motion | shadcn/ui with Base UI, Magic UI components, Lucide icons, Sonner, Recharts, React Dropzone, GSAP, and Motion |
+| API and persistence | FastAPI, Uvicorn, Pydantic, SQLAlchemy, psycopg, SQLite, and PostgreSQL |
+| Authentication and storage | Supabase Auth and Storage, with the Supabase JavaScript client |
+| Document handling | openpyxl, defusedxml, Pillow, pypdfium2, and ReportLab. Optional reconciliation uses pdfplumber and MCP. |
+| Verification | ESLint, pytest, and Playwright for the opt-in browser suite |
+
+See the [web package manifest](apps/web/package.json), [API requirements](apps/api/requirements.txt), [reconciliation requirements](apps/api/requirements-reconciliation.txt), and [acceptance requirements](apps/api/requirements-acceptance.txt) for the dependency lists.
 
 ## Private rule authoring and local reconciliation
 
@@ -70,39 +110,11 @@ An example program for `plan.json`:
 
 The local CLI uses file selection and manual confirmation. The application workflow uses its signed-in workspace and private storage. [MCP data boundary](docs/adr/0004-keep-business-data-out-of-mcp-rule-authoring.md)
 
-## Where to edit
+## Repository layout
 
-| What | File |
+| Path | Contents |
 | --- | --- |
-| Landing page text | `apps/web/src/content/site.ts` |
-| Demo data (all fictitious) | `apps/web/src/content/demo.ts` |
-| Brand colours | `apps/web/src/app/globals.css` (`--ic-*` variables) |
-| Logos and seals | `apps/web/public/brand/` |
-| Stage 1 rules | `apps/api/app/rules/stage1.py` |
-| Micro-import rules and rates | `apps/api/app/rules/micro.py` |
-
-## What increment 1 contains
-
-**Web**
-- Landing page with GSAP: headline split reveal, the ship berthing and the BLOQUÉ stamp in the hero, a pinned scroll scene where the ship sails along the import route, number counters, an animated document flow (Magic UI Animated Beam), a rules marquee, and the CONFORME stamp at the end. Every animation is turned off for people who ask their system for reduced motion.
-- Demo at `/demo`: shadcn sidebar app with dashboard, Stage 1 bank dossier, Stage 2 audit, Stage 3 landed cost (live demurrage from Maersk's public Algeria tariff, PUMP, CSV exports), and the micro-importer track. One shared state across screens; "Recommencer" resets it.
-
-**Legacy development API** (enabled locally with `IC_ENABLE_LEGACY_API=true` when Supabase is unset)
-- Organizations, companies, financial statements, encours, bank profiles, operations.
-- Document upload: allowed formats, 25 MB limit, sha256, content-addressed storage.
-- Values entered or corrected by a person (`PUT /documents/{id}/fields`), stored as *confirmed*.
-- Stage 1 rule pack: R-S1-001 chronology lock, R-S1-002 completeness, R-S1-010/011/012 financial surface (resale as is only), R-S1-030 to 033 proforma checks. Pure functions, Decimal arithmetic, input hash stored with every run.
-- Bank Readiness Report (advisory), supplier directive drafted from the latest run, approval by an identified person, sending refused without approval, CLEARED TO SHIP refused while a blocking check is open.
-- Micro-import check: R-M-001 to R-M-008 and duty and IFU (R-M-011).
-- Append-only, hash-chained audit log with a verification endpoint.
-
-## Next increments
-
-1. **Extraction**: PDF/image/Excel reading (PyMuPDF, PaddleOCR), schema-constrained LLM extraction with evidence, field statuses, Alembic migrations.
-2. **Web app on the API**: real operations screens replacing the demo data, uploads, findings with evidence viewer, generated forms and dossier PDF.
-3. **Auth and tenancy**: Supabase Auth, row-level security, roles (import manager, CFO, transitaire).
-4. **Stage 2**: UCP 600 and import/export rules, redline, amendment emails, transitaire pack and workspace.
-5. **Stage 3**: receipts, landed cost and PUMP, demurrage tariffs, ERP exports.
-6. **MCP code mode** copilot.
-
-All data is synthetic in this scope (CON-007).
+| [apps/web](apps/web) | Landing page, public demo, and signed-in workspace |
+| [apps/api](apps/api) | API, document review and rules, tests, and acceptance scripts |
+| [supabase](supabase) | Local configuration, migrations, and development seed |
+| [docs](docs) | Pilot setup, test guides, and architecture decisions |
